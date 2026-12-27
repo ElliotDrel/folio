@@ -85,6 +85,9 @@ const measure = `(()=>{
  root.setAttribute("data-folio-check",Number(root.scrollWidth>390)+":"+Number(small));
 })()`;
 
+/** Change the suffix when the format changes, so stored previews are made again. Purging a page clears its folder. */
+export const previewKey = (pageId: string, n: number) => `previews/${pageId}/${n}-wide.png`;
+
 export async function inspectVersion(c: Ctx, pageId: string, n: number): Promise<void> {
 	try {
 		const row = await c.db
@@ -94,7 +97,7 @@ export async function inspectVersion(c: Ctx, pageId: string, n: number): Promise
 			.bind(pageId, n, Date.now())
 			.first<{ entry: string; warnings: string; shared: number }>();
 		if (!row) return;
-		const key = `previews/${pageId}/${n}.png`;
+		const key = previewKey(pageId, n);
 		if (row.shared && (await c.files.head(key))) return;
 		const url = await viewUrl(c, pageId, n, row.entry);
 		if (row.shared) {

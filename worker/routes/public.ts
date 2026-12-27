@@ -11,7 +11,7 @@ import {
 	validGrant,
 	verifyPassword,
 } from "../services/access.ts";
-import { inspectVersion } from "../services/checks.ts";
+import { inspectVersion, previewKey } from "../services/checks.ts";
 import { encodePath } from "../services/content.ts";
 import { resolveShare, visibleShares } from "../services/shares.ts";
 import { countView } from "../services/views.ts";
@@ -44,7 +44,7 @@ async function share(c: Ctx, id: string, action: "page" | "md" | "view" | "previ
 	if (action === "preview") {
 		if (row.password_hash || (c.url.searchParams.has("v") && c.url.searchParams.get("v") !== String(row.version)))
 			return respond(404);
-		const key = `previews/${row.page_id}/${row.version}.png`;
+		const key = previewKey(row.page_id, row.version);
 		let file = await c.files.get(key);
 		const attempts = `preview:${id}:${row.version}`;
 		// iMessage asks once, often before the image exists, so make it now. Capped to protect the daily browser quota.
