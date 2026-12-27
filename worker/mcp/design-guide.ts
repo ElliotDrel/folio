@@ -41,11 +41,11 @@ Pick a look that suits the topic. A trip plan, a code review and a birthday page
 
 ## Choices
 
-When the reader has to decide something, make the options tappable. Folio adds the tap, keyboard and highlight behavior, and a bar that copies the answers as text for the reader to paste back to you.
+When the owner has to decide something, make the options tappable. Folio adds the tap, keyboard and highlight behavior, and sends the answers to you as a comment on the page. Tell the owner to answer there, then call \`get_page\` to read it. On a shared page, visitors copy their answers instead.
 
 - \`data-folio-choice="Question?"\` goes on the container and \`data-folio-option="A"\` on each option.
 - \`data-folio-label="Sidebar"\` sets the short name used in the reply. Add it whenever an option holds more than a few words.
-- \`data-folio-multiple\` on the container allows several picks. \`<textarea data-folio-note>\` adds a note, inside a question or for the whole page.
+- \`data-folio-multiple\` on the container allows several picks. \`<textarea data-folio-note aria-label="What should change?">\` adds a text box, inside a question or on its own. What is typed there also becomes a comment.
 - Show the question as visible text too. Say which option you recommend and why.
 
 The reply reads \`1. Which layout? B: Sidebar\`.
@@ -60,7 +60,7 @@ The reply reads \`1. Which layout? B: Sidebar\`.
 
 ## Before you publish
 
-Open the page at 390 px and 1280 px, in dark and light, if you have a browser. Check that the answer is on the first screen, nothing is cut off and every control works. Fix the warnings Folio returns.
+Call \`see_page\` after you upload. It shows the page on a desktop and a phone, in dark and light. Check that the answer is on the first screen, nothing is cut off and every control works. Fix what is wrong, and the warnings Folio returns, then look again.
 
 ## Starter
 

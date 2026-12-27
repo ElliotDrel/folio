@@ -1,8 +1,9 @@
 import { type Ctx, OWNER } from "../ctx.ts";
 import { bool, HttpError, int, json, optStr, readJSON, str, strList } from "../lib/util.ts";
 import type { Handler, Route } from "../router.ts";
-import { addComment, deleteComment, setResolved } from "../services/comments.ts";
+import { addComment, deleteComment, feedback, listComments, setResolved } from "../services/comments.ts";
 import { connectLive } from "../services/live.ts";
+import { serveSheet } from "../services/look.ts";
 import {
 	getPage,
 	getVersion,
@@ -102,8 +103,21 @@ export const pageRoutes: Route[] = [
 	}),
 	route("DELETE", "/api/comments/{id}", async (c, { id }) => json(200, await deleteComment(c, OWNER, id))),
 	...["PUT", "POST"].map((method) =>
-		route(method, "/u/{secret}", async (c, { secret }) => json(200, await receiveUpload(c, secret)), "public"),
+		route(
+			method,
+			"/u/{secret}",
+			async (c, { secret }) => {
+				const result = await receiveUpload(c, secret);
+				return json(200, {
+					...result,
+					comments: feedback(await listComments(c, result.id)),
+					next: "Call see_page to check how it looks and fix what is wrong. Then handle any unresolved comments.",
+				});
+			},
+			"public",
+		),
 	),
+	route("GET", "/look/{token}", (c, { token }) => serveSheet(c, token), "public"),
 	route("GET", "/d/{signed}", (c, { signed }) => serveDownload(c, signed), "public"),
 	...["raw", "md"].flatMap((ext) => [
 		route("GET", `/{id}/${ext}`, source(ext === "raw")),

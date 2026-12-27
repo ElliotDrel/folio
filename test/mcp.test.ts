@@ -190,6 +190,7 @@ it("exchanges PKCE, refreshes, uses tools and applies permission changes and dis
 		"resolve_comment",
 		"restore_version",
 		"search_pages",
+		"see_page",
 		"share_page",
 		"update_page",
 		"update_share",
