@@ -150,7 +150,11 @@ function buildServer(c: Ctx, actor: Actor) {
 		"read",
 		async ({ query, ...rest }) => {
 			const list = await pages.listPages(c, { q: query, ...rest });
-			return result(`${list.pages.length} pages.`, list);
+			// The preview address is for the homepage. Agents get file links from get_page.
+			return result(`${list.pages.length} pages.`, {
+				...list,
+				pages: list.pages.map(({ viewUrl: _, ...p }) => p),
+			});
 		},
 	);
 	tool(

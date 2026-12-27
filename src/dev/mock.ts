@@ -23,7 +23,7 @@ const now = () => Date.now();
 let seq = 1;
 const newId = (n: number) => `m${String(seq++).padStart(n - 1, "0")}`;
 
-type Stored = Omit<PageDetail, "openComments" | "liveShares" | "views" | "visitors">;
+type Stored = Omit<PageDetail, "openComments" | "liveShares" | "views" | "visitors" | "viewUrl">;
 
 export function installMock(mode: string) {
 	const me: Me = {
@@ -66,6 +66,7 @@ export function installMock(mode: string) {
 		liveShares: p.shares.filter((s) => s.state === "live").length,
 		views: p.shares.reduce((n, s) => n + s.views, 0),
 		visitors: p.shares.reduce((n, s) => n + s.visitors, 0),
+		viewUrl: p.deletedAt === null ? viewUrlOf(p.title, p.version) : null,
 	});
 	const summary = (p: Stored): PageSummary => {
 		const { versions: _v, comments: _c, shares: _s, ...rest } = detail(p);

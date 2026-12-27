@@ -81,6 +81,8 @@ export interface PageSummary {
 	liveShares: number;
 	views: number;
 	visitors: number;
+	/** The latest version, sandboxed, for the preview on the homepage. null in the trash, where pages are not served. */
+	viewUrl: string | null;
 	/** Search only: plain text with matches wrapped in \u0001 and \u0002. */
 	snippet?: string;
 }

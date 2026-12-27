@@ -60,15 +60,26 @@ export interface ListQuery {
 	cursor?: string;
 }
 
-type SummaryRow = Omit<PageSummary, "tags" | "pinned" | "url"> & { tags: string; pinned: number; score: number };
-const summaryColumns = `p.id,p.title,p.tags,p.pinned,p.latest version,v.agent,p.created_at createdAt,p.updated_at updatedAt,p.deleted_at deletedAt,
+type SummaryRow = Omit<PageSummary, "tags" | "pinned" | "url" | "viewUrl"> & {
+	tags: string;
+	pinned: number;
+	score: number;
+	entry: string;
+};
+const summaryColumns = `p.id,p.title,p.tags,p.pinned,p.latest version,v.agent,v.entry,p.created_at createdAt,p.updated_at updatedAt,p.deleted_at deletedAt,
  (SELECT count(*) FROM comments WHERE page_id=p.id AND parent_id IS NULL AND resolved_at IS NULL) openComments,
  (SELECT count(*) FROM shares WHERE page_id=p.id AND off_at IS NULL AND (expires_at IS NULL OR expires_at>?)) liveShares,
  (SELECT coalesce(sum(views),0) FROM shares WHERE page_id=p.id) views,
  (SELECT coalesce(sum(visitors),0) FROM shares WHERE page_id=p.id) visitors`;
 const pageJoin = "pages p JOIN versions v ON v.page_id=p.id AND v.n=p.latest";
-function summary(c: Ctx, { score, tags, pinned, ...row }: SummaryRow): PageSummary {
-	return { ...row, url: `${c.publicUrl}/${row.id}`, tags: JSON.parse(tags), pinned: !!pinned };
+async function summary(c: Ctx, { score, tags, pinned, entry, ...row }: SummaryRow): Promise<PageSummary> {
+	return {
+		...row,
+		url: `${c.publicUrl}/${row.id}`,
+		tags: JSON.parse(tags),
+		pinned: !!pinned,
+		viewUrl: row.deletedAt === null ? await viewUrl(c, row.id, row.version, entry) : null,
+	};
 }
 export async function listPages(c: Ctx, query: ListQuery): Promise<PageList> {
 	const q = query.q?.trim().slice(0, 512) ?? "";
@@ -123,7 +134,7 @@ export async function listPages(c: Ctx, query: ListQuery): Promise<PageList> {
 	]);
 	const last = rows.results[limit - 1];
 	return {
-		pages: rows.results.slice(0, limit).map((r) => summary(c, r)),
+		pages: await Promise.all(rows.results.slice(0, limit).map((r) => summary(c, r))),
 		nextCursor:
 			rows.results.length > limit ? JSON.stringify([last.score, -last.pinned, -last.updatedAt, last.id]) : null,
 		tags: Object.fromEntries(counts.results.map((r) => [r.tag, r.n])),
@@ -155,7 +166,7 @@ export async function getPage(c: Ctx, id: string): Promise<PageDetail> {
 			viewUrl: await viewUrl(c, id, r.n, r.entry),
 		})),
 	);
-	return { ...summary(c, row), versions, comments, shares };
+	return { ...(await summary(c, row)), versions, comments, shares };
 }
 export async function getVersion(
 	c: Ctx,
