@@ -1,4 +1,4 @@
-﻿// One-time upload links, signed downloads, ChatGPT files and text edits. Owner: backend-core.
+// One-time upload links, signed downloads, ChatGPT files and text edits. Owner: backend-core.
 import type { PublishResult } from "../../shared/types.ts";
 import type { Actor, Ctx } from "../ctx.ts";
 import { parseHeaderValue, parseMultipart, R2Sink } from "../lib/multipart.ts";

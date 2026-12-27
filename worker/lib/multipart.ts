@@ -1,4 +1,4 @@
-﻿import { createHash } from "node:crypto";
+import { createHash } from "node:crypto";
 import { concat, dec, enc, HttpError } from "./util.ts";
 
 const PART_SIZE = 8 << 20;

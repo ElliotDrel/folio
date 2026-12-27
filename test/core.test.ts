@@ -1,4 +1,4 @@
-﻿import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, expect, it, vi } from "vitest";
 import { type Actor, newCtx, OWNER } from "../worker/ctx.ts";
@@ -217,8 +217,8 @@ it("guards the live room and delivers welcome, pong and events", async () => {
 		socket.send("ping");
 		expect(await pong).toBe("pong");
 		const event = next();
-		broadcast(c, { type: "activity" });
-		expect(await event).toBe('{"type":"activity"}');
+		broadcast(c, { type: "shares", pageId: "p" });
+		expect(await event).toBe('{"type":"shares","pageId":"p"}');
 	} finally {
 		socket.close();
 	}
@@ -246,4 +246,30 @@ it("rejects an oversized streamed entry and releases the same link for retry", a
 	const result = await send("# Document", "", { "Content-Disposition": "attachment; filename=notes.md" });
 	expect(result.title).toBe("Document");
 	expect((await getVersion(context(), result.id, 1))?.markdown).toBe("# Document");
+});
+it("keeps the files when a commit succeeds but its reply is lost", async () => {
+	const c = context();
+	const real = c.db;
+	c.db = new Proxy(real, {
+		get(db, prop) {
+			if (prop === "batch")
+				return async (statements: D1PreparedStatement[]) => {
+					await db.batch(statements);
+					throw Error("connection lost");
+				};
+			const value = Reflect.get(db, prop);
+			return typeof value === "function" ? value.bind(db) : value;
+		},
+	});
+	const attempt = await input("<p>saved</p>");
+	const result = await publish(c, OWNER, attempt);
+	expect(result.version).toBe(1);
+	expect(await env.FILES.head(attempt.files[0].key)).not.toBeNull();
+});
+it("keeps only web addresses as chat links", async () => {
+	const { id } = await publish(context(), OWNER, {
+		...(await input("<p>chat</p>")),
+		meta: { chatUrl: "javascript:alert(1)" },
+	});
+	expect((await getPage(context(), id)).versions[0].chatUrl).toBe("");
 });

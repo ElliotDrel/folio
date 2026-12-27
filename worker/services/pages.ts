@@ -1,4 +1,4 @@
-﻿// Pages, versions and search. Owner: backend-core.
+// Pages, versions and search. Owner: backend-core.
 import type { PageDetail, PageList, PageSummary, PageWarning, PublishResult, VersionInfo } from "../../shared/types.ts";
 import type { Actor, Ctx } from "../ctx.ts";
 import { extractText } from "../lib/html-text.ts";
@@ -179,6 +179,11 @@ export async function getVersion(
 		: null;
 }
 
+/** Chat links are rendered as links, so only web addresses are kept. */
+function webUrl(raw = "") {
+	const url = raw.trim();
+	return /^https?:\/\//i.test(url) && url.length <= 2048 ? url : "";
+}
 function conflict(n: number) {
 	return new HttpError(409, `Current version is ${n}. Read it and retry with base_version ${n}.`);
 }
@@ -292,7 +297,7 @@ export async function commitUpload(
 					actor.name,
 					actor.kind === "agent" ? actor.connectionId : null,
 					truncate(meta.chatTitle ?? "", 300),
-					truncate(meta.chatUrl ?? "", 2048),
+					webUrl(meta.chatUrl),
 					restoredFrom ?? null,
 					JSON.stringify(warnings),
 					now,
@@ -313,15 +318,26 @@ export async function commitUpload(
 		try {
 			await c.db.batch(batch);
 		} catch (e) {
-			if (current) {
+			// The reply can be lost after the commit went through. Those files must then survive.
+			const saved = await c.db
+				.prepare("SELECT files FROM versions WHERE page_id=? AND n=?")
+				.bind(id, base + 1)
+				.first<string>("files")
+				.catch(() => undefined);
+			if (saved === undefined) {
+				owned.length = 0;
+				throw e;
+			}
+			if (saved !== JSON.stringify(files)) {
+				if (!current) throw e;
 				const latest = await c.db
 					.prepare("SELECT latest FROM pages WHERE id=? AND deleted_at IS NULL")
 					.bind(id)
 					.first<number>("latest");
 				if (latest === null) throw missing();
 				if (latest !== base) throw conflict(latest);
+				throw e;
 			}
-			throw e;
 		}
 	} catch (e) {
 		if (owned.length) await c.files.delete(owned);

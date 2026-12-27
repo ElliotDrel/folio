@@ -1,4 +1,4 @@
-﻿import type { CommentInfo } from "../../shared/types.ts";
+import type { CommentInfo } from "../../shared/types.ts";
 import type { Actor, Ctx } from "../ctx.ts";
 import { HttpError, newID } from "../lib/util.ts";
 import { requirePermission } from "./connections.ts";

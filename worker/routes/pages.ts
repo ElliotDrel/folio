@@ -1,4 +1,4 @@
-﻿import { type Ctx, OWNER } from "../ctx.ts";
+import { type Ctx, OWNER } from "../ctx.ts";
 import { bool, HttpError, int, json, optStr, readJSON, str, strList } from "../lib/util.ts";
 import type { Handler, Route } from "../router.ts";
 import { addComment, deleteComment, setResolved } from "../services/comments.ts";

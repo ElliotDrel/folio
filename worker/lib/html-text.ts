@@ -1,4 +1,4 @@
-﻿import { enc, extOf } from "./util.ts";
+import { enc, extOf } from "./util.ts";
 
 const voidTags = new Set("area base br col embed hr img input link meta param source track wbr".split(" "));
 const limit = 900000;

@@ -1,4 +1,4 @@
-﻿import { DurableObject } from "cloudflare:workers";
+import { DurableObject } from "cloudflare:workers";
 import type { LiveEvent } from "../../shared/types.ts";
 import type { Ctx } from "../ctx.ts";
 import { HttpError } from "../lib/util.ts";
