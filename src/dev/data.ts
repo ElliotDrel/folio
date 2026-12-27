@@ -59,6 +59,10 @@ const named: Seed[] = [
 		tags: ["house", "money", "research"],
 		shares: [{ name: "Neighbour", version: 20, views: 4, visitors: 3 }],
 	},
+	{ id: "choices001", title: "Pick a layout", age: 2 * HOUR, versions: 2, tags: ["house"] },
+	{ id: "notesonly1", title: "One question about the garden", age: 4 * HOUR, versions: 1, tags: ["house"] },
+	{ id: "hostile001", title: "A page that misbehaves", age: 7 * HOUR, versions: 1, tags: [] },
+	{ id: "restless01", title: "A page that scrolls itself", age: 8 * HOUR, versions: 1, tags: [] },
 	{ id: "singleton1", title: "How the furnace works", age: 5 * HOUR, versions: 1, tags: ["house"] },
 	{
 		id: "oldshare01",
@@ -93,7 +97,7 @@ const named: Seed[] = [
 ];
 
 const topics = ["Weekly review", "Meeting notes", "Database options", "Recipe ideas", "Garden plan", "Interview prep"];
-const filler: Seed[] = Array.from({ length: 45 }, (_, i) => ({
+const filler: Seed[] = Array.from({ length: 55 }, (_, i) => ({
 	id: `filler${String(i).padStart(4, "0")}`,
 	title: `${topics[i % topics.length]} ${i + 1}`,
 	age: (i + 2) * 1.7 * DAY,
@@ -131,7 +135,7 @@ export function makeVersions(title: string, count: number, latestAt: number, sal
 						]
 					: [],
 			createdAt: latestAt - i * 7 * HOUR,
-			viewUrl: viewUrlOf(title, n),
+			viewUrl: "",
 		};
 	});
 }
@@ -189,7 +193,7 @@ export function makeComments(latest: number, at: number): CommentInfo[] {
 	];
 }
 
-function paragraphs(title: string, n: number): { head: string; body: string }[] {
+export function paragraphs(title: string, n: number): { head: string; body: string }[] {
 	const parts = [
 		{
 			head: "The short answer",
@@ -217,30 +221,5 @@ export const markdownOf = (title: string, n: number) =>
 		.map((p, i) => `${i ? "##" : "#"} ${p.head}\n\n${p.body}\n`)
 		.join("\n");
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const urls = new Map<string, string>();
-
-/** A small page with its own copy of the bridge, because the real one is served by the Worker. */
-export function viewUrlOf(title: string, n: number): string {
-	const key = `${title}:${n}`;
-	let url = urls.get(key);
-	if (url) return url;
-	const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<style>body{font:17px/1.6 system-ui;max-width:680px;margin:0 auto;padding:32px 20px 120px;background:hsl(${n * 47} 40% 96%)}</style>
-${paragraphs(title, n)
-	.map((p, i) => `<h${i ? 2 : 1}>${esc(p.head)}</h${i ? 2 : 1}><p>${esc(p.body)}</p>`)
-	.join("")}
-<button onclick="tell({folio:'copy',text:'Reply from version ${n}'})">Copy reply</button>
-<button onclick="tell({folio:'answers',pending:true})">Pick</button>
-<button onclick="tell({folio:'answers',pending:false})">Clear</button>
-<script>
-const tell=(m)=>parent.postMessage(m,"*");
-addEventListener("message",(e)=>{if(e.data&&e.data.folio==="restore-scroll")scrollTo(0,e.data.y)});
-addEventListener("scroll",()=>tell({folio:"scroll",y:scrollY}));
-document.addEventListener("selectionchange",()=>tell({folio:"selection",text:String(getSelection())}));
-tell({folio:"ready"});
-</script>`;
-	url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-	urls.set(key, url);
-	return url;
-}
+/** Served by src/dev/pages.ts. Each fetch signs a new address, as the Worker does. */
+export const viewUrlOf = (title: string, n: number) => `/p/${Date.now()}.${n}.${encodeURIComponent(title)}/index.html`;

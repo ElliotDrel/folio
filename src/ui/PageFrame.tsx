@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { readBridge, sendToPage } from "../lib/bridge.ts";
+import type { ParentToBridge, SelectionRect } from "../../shared/types.ts";
+import { readBridge } from "../lib/bridge.ts";
 import { copyForPage } from "../lib/clipboard.ts";
 
 export const SANDBOX =
@@ -7,6 +8,11 @@ export const SANDBOX =
 
 /** Show a version by now even if it never says it is ready. */
 const SWAP_AFTER_MS = 3000;
+
+function sendToPage(frame: HTMLIFrameElement | undefined, m: ParentToBridge) {
+	// A sandboxed page has no origin of its own to name, and a scroll position is not secret.
+	frame?.contentWindow?.postMessage(m, "*");
+}
 
 interface Frame {
 	n: number;
@@ -22,15 +28,18 @@ export function PageFrame({
 	n,
 	src,
 	onSelection,
+	onPress,
 	onAnswers,
 }: {
 	title: string;
 	n: number;
 	src: string;
-	/** Empty text means nothing is selected. */
-	onSelection: (text: string, n: number) => void;
-	/** Whether the reader has answers in version `n` that are not copied yet. */
-	onAnswers: (pending: boolean, n: number) => void;
+	/** No rect means there is nothing to comment on right now. */
+	onSelection: (text: string, rect: SelectionRect | null, n: number) => void;
+	/** Something in the page was pressed. */
+	onPress: () => void;
+	/** The reader's answers in version `n`, as text. Empty when there are none. */
+	onAnswers: (text: string, n: number) => void;
 }) {
 	// First is on screen, second is loading underneath. The address is fixed when a frame is made:
 	// each refetch signs a new one, and changing it would reload the page.
@@ -50,7 +59,7 @@ export function PageFrame({
 	const target = useEffectEvent(() => {
 		if (n !== current.n) scrolls.current.delete(n);
 		setFrames(([shown]) => (shown!.n === n ? [shown!] : [shown!, { n, src }]));
-		onSelection("", n);
+		onSelection("", null, n);
 	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new version number is the only reason to load a frame.
 	useEffect(() => target(), [n]);
@@ -58,7 +67,7 @@ export function PageFrame({
 	const swap = useEffectEvent((to: number) => {
 		if (frames[1]?.n !== to) return;
 		setFrames([frames[1]]);
-		onAnswers(false, to);
+		onAnswers("", to);
 		setPainted(true);
 	});
 	const matchScroll = (to: number) => {
@@ -89,11 +98,13 @@ export function PageFrame({
 		}
 		if (m.folio === "ready") {
 			// A page that reloaded itself has lost its answers.
-			onAnswers(false, fromN);
+			onAnswers("", fromN);
+			onSelection("", null, fromN);
 			setPainted(true);
 		}
-		if (m.folio === "selection") onSelection(m.text, fromN);
-		if (m.folio === "answers") onAnswers(m.pending, fromN);
+		if (m.folio === "selection") onSelection(m.text, m.rect, fromN);
+		if (m.folio === "press") onPress();
+		if (m.folio === "answers") onAnswers(m.text, fromN);
 		if (m.folio === "copy") void copyForPage(m.text);
 	});
 	useEffect(() => {

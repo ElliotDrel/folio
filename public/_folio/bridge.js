@@ -3,6 +3,18 @@
 	const doc = document;
 	const root = doc.documentElement;
 	const parent = window.parent === window ? null : window.parent;
+	// Small previews on the homepage stay at their top. Browsers let these calls scroll the page around
+	// the frame too, so an animated page would drag the whole homepage along.
+	if (parent && window.name === "folio-preview") {
+		const { focus } = HTMLElement.prototype;
+		Element.prototype.scrollIntoView = () => {};
+		HTMLElement.prototype.focus = function (options) {
+			focus.call(this, { ...options, preventScroll: true });
+		};
+	}
+	// In the owner's viewer, Folio shows the answers and files them as a comment. Visitors of a shared
+	// page cannot comment, so there, and in a page opened on its own, a bar in the page copies them.
+	const inViewer = parent !== null && location.pathname.startsWith("/p/");
 	// The page must keep working whatever happens here.
 	const safe =
 		(fn) =>
@@ -35,15 +47,44 @@
 
 	const watchReader = () => {
 		let last = "";
+		let dragging = false;
+		const report = (text, rect) => {
+			const now = text && JSON.stringify([text, rect]);
+			if (now !== last) post({ folio: "selection", text, rect });
+			last = now;
+		};
 		const sendSelection = debounce(() => {
-			const text = String(getSelection()).trim().slice(0, 500);
-			if (text !== last) post({ folio: "selection", text });
-			last = text;
-		}, 250);
+			if (dragging) return;
+			const selection = getSelection();
+			// A selection inside a text box counts as collapsed. It is the reader's own text.
+			const text = selection.isCollapsed ? "" : String(selection).trim().slice(0, 1000);
+			if (!text) return report("", null);
+			const { x, y, width, height } = selection.getRangeAt(0).getBoundingClientRect();
+			report(text, { x, y, width, height });
+		}, 200);
 		on(doc, "selectionchange", sendSelection);
+		// Wait for the end of a drag, or the button would get in its way.
+		on(doc, "pointerdown", (e) => {
+			dragging = e.pointerType === "mouse" && e.button === 0;
+		});
+		for (const type of ["pointerup", "pointercancel"])
+			on(doc, type, () => {
+				dragging = false;
+				if (type === "pointerup") post({ folio: "press" });
+				sendSelection();
+			});
+		// The button hides while the text moves and comes back when it rests.
+		const moved = () => {
+			report("", null);
+			sendSelection();
+		};
+		on(window, "resize", moved);
 
 		const sendScroll = throttle(() => post({ folio: "scroll", y: Math.round(scrollY) }), 150);
-		on(window, "scroll", sendScroll);
+		on(window, "scroll", () => {
+			sendScroll();
+			moved();
+		});
 
 		// Follow the target while the page grows, until it settles or the reader takes over.
 		let restoring;
@@ -75,24 +116,27 @@
 	const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
 	let updateBar;
 
-	// Tells Folio about answers the reader has not copied yet, so a new version waits for them.
+	const written = (note) => note.value.trim() !== "";
+
+	// Tells Folio about answers the reader gave, so it can offer to send them and a new version waits.
 	let touched = false;
-	let pending = false;
+	let sent = "";
 	const sendAnswers = () => {
-		const now = touched && (all(OPTION).some(isPicked) || all(NOTE).some((n) => n.value.trim() !== ""));
-		if (now !== pending) post({ folio: "answers", pending: now });
-		pending = now;
+		if (!inViewer || !touched) return;
+		const text = all(OPTION).some(isPicked) || all(NOTE).some(written) ? reply() : "";
+		if (text !== sent) post({ folio: "answers", text });
+		sent = text;
 	};
 	const answered = () => {
 		touched = true;
 		setup();
-		sendAnswers();
 	};
 
 	const setup = () => {
 		const groups = all(GROUP);
-		if (!groups.length) return;
-		if (!doc.getElementById("folio-choices")) {
+		const notes = all(NOTE);
+		if (!groups.length && !notes.length) return sendAnswers();
+		if (groups.length && !doc.getElementById("folio-choices")) {
 			const style = doc.createElement("style");
 			style.id = "folio-choices";
 			style.textContent = `${OPTION}{cursor:pointer}${OPTION}[aria-checked=true]{outline:3px solid oklch(.57 .22 25);outline-offset:-1px}${OPTION}:focus-visible{outline:3px solid;outline-offset:3px}`;
@@ -110,9 +154,11 @@
 				o.tabIndex = multiple || o === tabStop ? 0 : -1;
 			}
 		}
+		sendAnswers();
+		if (inViewer) return;
 		const done = groups.filter((g) => optionsOf(g).some(isPicked)).length;
-		if (done || all(NOTE).some((n) => n.value.trim())) updateBar ||= makeBar();
-		updateBar?.(`${done} of ${groups.length} chosen`);
+		if (done || notes.some(written)) updateBar ||= makeBar();
+		updateBar?.(groups.length ? `${done} of ${groups.length} chosen` : "Your reply");
 	};
 
 	const pick = (option) => {
@@ -128,14 +174,22 @@
 		const label = clean(dataset.folioLabel || textContent).slice(0, 80);
 		return key && label !== key ? `${key}: ${label}` : label;
 	};
-	const notesIn = (notes) => notes.map((n) => n.value.trim() && `\nNote: ${n.value.trim()}`).join("");
+	const nameOf = (note) => {
+		const label = note.labels?.[0]?.cloneNode(true);
+		// A label can wrap its text box, and what is typed there is not part of the name.
+		for (const box of label?.querySelectorAll("textarea") ?? []) box.remove();
+		const name = clean(note.ariaLabel) || clean(label?.textContent) || "Note";
+		return name.slice(0, 200) + (/[.:?!]$/.test(name) ? "" : ":");
+	};
+	const linesOf = (notes) => notes.filter(written).map((n) => `${nameOf(n)} ${n.value.trim()}`);
 	const reply = () =>
-		all(GROUP)
-			.map((group, i) => {
+		[
+			...all(GROUP).flatMap((group, i) => {
 				const picks = optionsOf(group).filter(isPicked).map(describe).join(", ");
-				return `${i + 1}. ${clean(group.dataset.folioChoice)} ${picks || "No answer"}${notesIn(all(NOTE, group))}`;
-			})
-			.join("\n") + notesIn(all(NOTE).filter((n) => !n.closest(GROUP)));
+				return [`${i + 1}. ${clean(group.dataset.folioChoice)} ${picks || "No answer"}`, ...linesOf(all(NOTE, group))];
+			}),
+			...linesOf(all(NOTE).filter((n) => !n.closest(GROUP))),
+		].join("\n");
 
 	const makeBar = () => {
 		// The host sits after the body, so the bar never covers the end of the page.
@@ -165,9 +219,6 @@ textarea{flex:1 1 100%;min-width:0;height:120px;margin:0 16px 12px 0;font-size:1
 			try {
 				await navigator.clipboard.writeText(text);
 				button.textContent = "Copied";
-				// An answer changed while the copy ran is not in it.
-				if (reply() === text) touched = false;
-				sendAnswers();
 			} catch {
 				// Never claim a copy that may not have happened. Hand over the text instead.
 				button.textContent = "Copy reply";

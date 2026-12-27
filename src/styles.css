@@ -369,12 +369,12 @@
 	}
 
 	/* A page that just arrived. */
-	.row-new {
-		animation: row-new 2.4s ease-out;
+	.card-new {
+		animation: card-new 2.4s ease-out;
 	}
 }
 
-@keyframes row-new {
+@keyframes card-new {
 	from {
 		background: var(--accent-light);
 	}
