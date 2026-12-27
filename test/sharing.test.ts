@@ -278,9 +278,7 @@ it("uses a fallback until a shared preview exists, then reuses the stored captur
 	const header = new DataView(mockPng.buffer);
 	header.setUint32(16, 1200);
 	header.setUint32(20, 630);
-	browser.mockResolvedValueOnce(
-		Response.json({ success: true, result: { content: "", screenshot: btoa(String.fromCharCode(...mockPng)) } }),
-	);
+	browser.mockResolvedValueOnce(new Response(mockPng));
 	await inspectVersion(c, page, 2);
 	expect(await (await app(path)).bytes()).toEqual(mockPng);
 	expect((await app(`${share.url}/preview.png?v=1`)).status).toBe(404);

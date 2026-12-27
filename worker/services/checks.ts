@@ -1,6 +1,5 @@
 import type { PageWarning } from "../../shared/types.ts";
 import type { Ctx } from "../ctx.ts";
-import { decodeB64 } from "../lib/util.ts";
 import { CDN_HOSTS, viewUrl } from "./content.ts";
 
 function add(warnings: PageWarning[], kind: PageWarning["kind"], message: string) {
@@ -97,37 +96,35 @@ export async function inspectVersion(c: Ctx, pageId: string, n: number): Promise
 		if (!row) return;
 		const key = `previews/${pageId}/${n}.png`;
 		if (row.shared && (await c.files.head(key))) return;
-		const options = {
-			url: await viewUrl(c, pageId, n, row.entry),
-			viewport: { width: 390, height: 844 },
-			gotoOptions: { waitUntil: "domcontentloaded" as const, timeout: 3500 },
-			addScriptTag: [{ content: measure }],
-		};
-		let html: string;
+		const url = await viewUrl(c, pageId, n, row.entry);
 		if (row.shared) {
-			// A 400 x 210 CSS pixel crop at 3x gives a 1200 x 630 preview.
-			const response = await c.env.BROWSER.quickAction("snapshot", {
-				...options,
-				screenshotOptions: {
-					type: "png",
-					captureBeyondViewport: true,
-					clip: { x: 0, y: 0, width: 400, height: 210, scale: 3 },
-				},
+			// Wide enough to show the page's main picture, not only its headline. 1000 x 525 at 1.2x is 1200 x 630.
+			const response = await c.env.BROWSER.quickAction("screenshot", {
+				url,
+				viewport: { width: 1000, height: 525, deviceScaleFactor: 1.2 },
+				gotoOptions: { waitUntil: "load", timeout: 6000 },
+				bestAttempt: true,
+				// Let opening animations finish.
+				waitForTimeout: 1500,
+				screenshotOptions: { type: "png" },
 			});
 			if (!response.ok) return;
-			const { result } = await response.json<BrowserRunSnapshotSuccessResponse>();
-			html = result.content ?? "";
-			const bytes = result.screenshot && decodeB64(result.screenshot);
-			if (bytes && bytes.length >= 24) {
-				const image = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
-				if (image.getUint32(0) === 0x89504e47 && image.getUint32(16) === 1200 && image.getUint32(20) === 630)
-					await c.files.put(key, bytes, { httpMetadata: { contentType: "image/png" } });
-			}
-		} else {
-			const response = await c.env.BROWSER.quickAction("content", options);
-			if (!response.ok) return;
-			html = await response.text();
+			const bytes = await response.bytes();
+			if (bytes.length < 24) return;
+			const image = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+			if (image.getUint32(0) === 0x89504e47 && image.getUint32(16) === 1200 && image.getUint32(20) === 630)
+				await c.files.put(key, bytes, { httpMetadata: { contentType: "image/png" } });
+			return;
 		}
+		// The phone check runs once, when a version is published. That is before it can be shared.
+		const response = await c.env.BROWSER.quickAction("content", {
+			url,
+			viewport: { width: 390, height: 844 },
+			gotoOptions: { waitUntil: "domcontentloaded", timeout: 3500 },
+			addScriptTag: [{ content: measure }],
+		});
+		if (!response.ok) return;
+		const html = await response.text();
 		const flags = /data-folio-check="([01]):([01])"/.exec(html);
 		if (!flags) return;
 		const warnings: PageWarning[] = JSON.parse(row.warnings);
