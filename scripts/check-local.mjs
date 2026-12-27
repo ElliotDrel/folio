@@ -41,7 +41,8 @@ async function tool(name, args = {}) {
 	if (error) throw new Error(`${name}: ${error.message}`);
 	const text = result.content[0].text;
 	const at = text.indexOf("\n\n{");
-	return { text, isError: result.isError, data: at < 0 ? null : JSON.parse(text.slice(at + 2)) };
+	const image = result.content.find((x) => x.type === "image")?.data;
+	return { text, image, isError: result.isError, data: at < 0 ? null : JSON.parse(text.slice(at + 2)) };
 }
 const check = (ok, label) => {
 	console.log(`${ok ? "ok  " : "FAIL"} ${label}`);
@@ -111,6 +112,22 @@ writeFileSync(join(dir, "page.html"), source.replace("</h1>", " two</h1>"));
 const next = await tool("create_upload_link", { page_id: made.id, base_version: got.base_version });
 check(send(next.data.curl).version === 2, "second version from the same URL");
 check((await tool("create_upload_link", { page_id: made.id, base_version: 1 })).isError, "a stale version is refused");
+
+const look = await tool("see_page", { page_id: made.id });
+check(!!look.image, look.image ? `picture for the agent: ${join(dir, "look.jpg")}` : look.text);
+if (look.image) writeFileSync(join(dir, "look.jpg"), Buffer.from(look.image, "base64"));
+
+await call(`/api/pages/${made.id}/comments`, { method: "POST", body: { body: "Make it blue", version: 2 } });
+const status = await tool("get_page", { page_id: made.id });
+check(
+	status.text.includes("1 comment, 1 unresolved") && status.data.comments.open[0].text === "Make it blue",
+	"the agent reads the owner's comment",
+);
+const done = await tool("resolve_comment", {
+	comment_id: status.data.comments.open[0].comment_id,
+	reply: "It is blue.",
+});
+check(done.text.includes("0 unresolved"), "the agent replies and resolves it");
 
 const share = (await tool("share_page", { page_id: made.id })).data;
 check(share.url.startsWith(`${site}/s/`), `shared ${share.url}`);
