@@ -1,14 +1,26 @@
-/** Markdown served by get_design_guide. Draft until Elliot approves the wording. */
+/** Markdown served by get_design_guide. The owner approved the approach: shared rules, free look, dark by default. */
 export const DESIGN_GUIDE = `# Folio design guide
 
 Read this before you write a page. The reader has one page, often on a phone, and wants to know what you found or what to decide.
 
-## Content
+## Show it, then say it
 
-- Put the answer or the decision first. The title and first two sentences should be enough for someone who reads nothing else.
-- Follow with the reasons, then the detail. Put long evidence in \`<details>\` at the end.
-- Write short, direct sentences with real names, numbers and dates. Every sentence tells the reader something new.
-- Use headings that say the point: "Sidebar is faster to scan", not "Analysis".
+Build the page around a large picture the reader can play with. Words support the picture. If a paragraph describes something you could draw, draw it and cut the paragraph.
+
+- Make the main visual big: the full width of a phone, and most of the first screen on desktop. One great visual beats five small ones.
+- Let the reader move it. Drag, slide, tap, zoom, rotate, scrub through time, or change a number and watch the result. The interaction should answer a question, such as "what if we wait a year?"
+- Animate what changes: how something flows, grows, compares or happens in order. Motion that explains nothing is decoration.
+- Be inventive. Try a map to explore, a machine to take apart, a scene to scroll through, a simulation or a small game before you settle for a bar chart or a table. SVG, canvas, CSS and Three.js all work.
+- Draw real things: the actual layout, route, room, data or screen. Skip stock photos and pictures that only fill space.
+- It has to make sense before anyone touches it. Start on the most useful state, show that it moves, and label the parts directly.
+- Make it work with a finger and a keyboard as well as a mouse. Never trap the page's scroll. Under \`prefers-reduced-motion\`, show the finished state without the motion.
+
+## Words
+
+- Put the answer or the decision first. The headline, one or two sentences and the picture should be enough for someone who reads nothing else.
+- Aim for under 150 visible words. Use captions and labels before paragraphs, and three lines at most in a paragraph. Go longer only when the words are the point, such as a letter or a contract.
+- Put evidence, sources and detail in \`<details>\` at the end.
+- Write short, direct sentences with real names, numbers and dates. Use headings that say the point: "Sidebar is faster to scan", not "Analysis".
 - Give the page a specific \`<title>\` and a one-sentence \`<meta name="description">\`. They become the preview when the link is sent.
 
 ## Layout
@@ -17,15 +29,15 @@ Read this before you write a page. The reader has one page, often on a phone, an
 - Body text is 16px or more. Labels and captions are 14px where possible and never under 12px, including text inside charts and SVGs.
 - Give buttons and options at least 44px of height.
 - Put a wide table in \`<div class="scroll" tabindex="0">\`, or redraw it as a list on phones. Redraw a wide diagram top to bottom on phones if shrinking makes its text too small.
-- Use a chart, diagram or comparison where it explains faster than words. Label the parts directly.
 
 ## Look
 
-Use the owner's style below unless the request calls for another one. The starter has the exact values.
+Pick a look that suits the topic. A trip plan, a code review and a birthday page should not look alike. Use elliotdrel.com's style, shown in the starter, when the topic suggests nothing better or the owner asks for it.
 
-- Warm off-white background, near-black text, and one red accent for the thing that matters most.
-- Bricolage Grotesque for headings, bold and tight. Albert Sans for text. Both fall back to system fonts.
-- One large headline, then plenty of space. Left-aligned, square corners, thin rules. Group with space before you reach for boxes, and leave out shadows and decoration.
+- Follow the device: dark when it is dark, light when it is light. Design the dark version first, because that is the one the owner sees. Set \`color-scheme: dark light\`, make the dark colors the base, and put the light ones in \`@media (prefers-color-scheme: light)\`.
+- Check both. Text needs a contrast of 4.5:1 in each. Charts, diagrams, code and form fields change with the page, and images with a white background get a frame or a dark version.
+- Commit to one idea: one type pairing, one main color and one thing people will remember. Skip the usual generated look of purple gradients, rows of identical cards and emoji as icons.
+- Give the headline and the main point the most room. Group with space before you reach for boxes.
 
 ## Choices
 
@@ -43,12 +55,12 @@ The reply reads \`1. Which layout? B: Sidebar\`.
 - Write one HTML file with its CSS, scripts and data inside. Add separate files only for images, and link them with relative paths.
 - Scripts, styles and fonts load from \`cdn.jsdelivr.net\`, \`unpkg.com\`, \`cdnjs.cloudflare.com\`, \`esm.sh\`, \`cdn.tailwindcss.com\`, \`fonts.googleapis.com\` and \`fonts.gstatic.com\`. Images load from any \`https\` address. Other outside content is blocked, so put the data in the page.
 - Pages run in a sandbox. \`localStorage\`, cookies and form posts do not work. Keep state in memory.
-- The main content should be in the HTML, not drawn by a script, so search and other agents can read it.
+- Search and other agents read the HTML, not what a script draws. Put the headline, the answer and a one-sentence description of each visual in the HTML, for example in a \`<figcaption>\`.
 - Any page may be shared later. Leave out passwords, keys, private contact details and paths on the owner's computer.
 
 ## Before you publish
 
-Open the page at 390 px and 1280 px if you have a browser. Check that the answer is on the first screen, nothing is cut off and every control works. Fix the warnings Folio returns.
+Open the page at 390 px and 1280 px, in dark and light, if you have a browser. Check that the answer is on the first screen, nothing is cut off and every control works. Fix the warnings Folio returns.
 
 ## Starter
 
