@@ -1,4 +1,4 @@
-// Apps connected over MCP and their permissions. Owner: backend-auth-mcp.
+// Apps connected over MCP and their permissions.
 import type { Connection } from "../../shared/types.ts";
 import type { Actor, Ctx } from "../ctx.ts";
 import { HttpError } from "../lib/util.ts";

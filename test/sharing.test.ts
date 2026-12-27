@@ -2,17 +2,14 @@ import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, it, vi } from "vitest";
 import { newCtx, OWNER } from "../worker/ctx.ts";
-import { contentType } from "../worker/lib/util.ts";
+import { contentType, hashSecret } from "../worker/lib/util.ts";
 import { matchRoute } from "../worker/router.ts";
 import { publicRoutes } from "../worker/routes/public.ts";
-import { hasSession } from "../worker/services/auth.ts";
 import { inspectVersion, staticWarnings } from "../worker/services/checks.ts";
 import { serveContentHost, viewUrl } from "../worker/services/content.ts";
 import { scanText } from "../worker/services/scan.ts";
 import { updateSettings } from "../worker/services/settings.ts";
 import { createShare, listShares, ShareBlockedError, updateShare } from "../worker/services/shares.ts";
-
-vi.mock("../worker/services/auth.ts", () => ({ hasSession: vi.fn(async () => false) }));
 
 const page = "aaaaaaaaaa";
 const png = Uint8Array.from(
@@ -123,7 +120,7 @@ it("protects error pages, removes off, expired, hidden and trashed links from se
 	const listed = async () => (await (await app("/sitemap.xml")).text()).includes(s.url);
 	expect(await listed()).toBe(true);
 	const shell = await app(s.url);
-	expect(shell.headers.has("X-Robots-Tag")).toBe(false);
+	expect(shell.headers.get("X-Robots-Tag")).toBe("all");
 	expect(shell.headers.get("Content-Security-Policy")).toContain(`frame-src ${env.CONTENT_URL}`);
 	expect(shell.headers.get("Cache-Control")).toBe("no-store");
 	await updateShare(c, OWNER, s.id, { google: false });
@@ -192,12 +189,17 @@ it("limits password failures and repeated missing links", async () => {
 it("counts concurrent opens once, excludes bots and owner and never stores raw addresses", async () => {
 	const c = context();
 	const s = await createShare(c, OWNER, page, {});
-	const view = (ip = "192.0.2.1", ua = "Mozilla", origin = c.publicUrl) =>
-		app(`${s.url}/view`, { method: "POST", headers: { "CF-Connecting-IP": ip, "User-Agent": ua, Origin: origin } });
+	const view = (ip = "192.0.2.1", ua = "Mozilla", origin = c.publicUrl, cookie = "") =>
+		app(`${s.url}/view`, {
+			method: "POST",
+			headers: { "CF-Connecting-IP": ip, "User-Agent": ua, Origin: origin, Cookie: cookie },
+		});
 	expect((await view("a", "Mozilla", "https://example.com")).status).toBe(403);
 	await view("b", "Slackbot");
-	vi.mocked(hasSession).mockResolvedValueOnce(true);
-	await view("c");
+	await env.DB.prepare("INSERT INTO sessions(hash,expires_at) VALUES(?,?)")
+		.bind(await hashSecret("owner-session"), Date.now() + 60000)
+		.run();
+	await view("c", "Mozilla", c.publicUrl, "folio_session=owner-session");
 	await Promise.all([view(), view(), view()]);
 	expect((await listShares(c, page))[0]).toMatchObject({ views: 1, visitors: 1 });
 	expect(await env.DB.prepare("SELECT visitor FROM share_visitors").first("visitor")).not.toContain("192.0.2.1");
@@ -268,7 +270,7 @@ it("uses a fallback until a shared preview exists, then reuses the stored captur
 	c.waitUntil = (p) => pending.push(p);
 	const share = await createShare(c, OWNER, page, {});
 	await Promise.all(pending);
-	const path = share.url + "/preview.png?v=2";
+	const path = `${share.url}/preview.png?v=2`;
 	const fallback = await (await app(path)).bytes();
 	expect(new DataView(fallback.buffer).getUint32(0)).toBe(0x89504e47);
 	const mockPng = fallback.slice();
@@ -280,7 +282,7 @@ it("uses a fallback until a shared preview exists, then reuses the stored captur
 	);
 	await inspectVersion(c, page, 2);
 	expect(await (await app(path)).bytes()).toEqual(mockPng);
-	expect((await app(share.url + "/preview.png?v=1")).status).toBe(404);
+	expect((await app(`${share.url}/preview.png?v=1`)).status).toBe(404);
 	await env.FILES.delete(`previews/${page}/2.png`);
 	browser.mockClear();
 	for (let i = 0; i < 5; i++) await app(path);

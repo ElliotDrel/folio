@@ -70,7 +70,7 @@ export async function register(
 	try {
 		[key] = decodeCBOR(authData, 55 + idLen, 0);
 	} catch (e) {
-		return fail("public key: " + (e as Error).message);
+		return fail(`public key: ${(e as Error).message}`);
 	}
 	const { x, y } = await coseES256(key);
 	return { id: credentialID, x, y, signCount };
