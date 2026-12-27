@@ -5,7 +5,7 @@ import { newCtx, OWNER } from "../worker/ctx.ts";
 import { contentType, hashSecret } from "../worker/lib/util.ts";
 import { matchRoute } from "../worker/router.ts";
 import { publicRoutes } from "../worker/routes/public.ts";
-import { inspectVersion, staticWarnings } from "../worker/services/checks.ts";
+import { inspectVersion, previewKey, staticWarnings } from "../worker/services/checks.ts";
 import { serveContentHost, viewUrl } from "../worker/services/content.ts";
 import { scanText } from "../worker/services/scan.ts";
 import { updateSettings } from "../worker/services/settings.ts";
@@ -278,17 +278,15 @@ it("uses a fallback until a shared preview exists, then reuses the stored captur
 	const header = new DataView(mockPng.buffer);
 	header.setUint32(16, 1200);
 	header.setUint32(20, 630);
-	browser.mockResolvedValueOnce(
-		Response.json({ success: true, result: { content: "", screenshot: btoa(String.fromCharCode(...mockPng)) } }),
-	);
+	browser.mockResolvedValueOnce(new Response(mockPng));
 	await inspectVersion(c, page, 2);
 	expect(await (await app(path)).bytes()).toEqual(mockPng);
 	expect((await app(`${share.url}/preview.png?v=1`)).status).toBe(404);
-	await env.FILES.delete(`previews/${page}/2.png`);
+	await env.FILES.delete(previewKey(page, 2));
 	browser.mockClear();
 	for (let i = 0; i < 5; i++) await app(path);
 	expect(browser.mock.calls.length).toBeLessThanOrEqual(3);
-	await env.FILES.put(`previews/${page}/2.png`, mockPng);
+	await env.FILES.put(previewKey(page, 2), mockPng);
 	browser.mockClear();
 	await inspectVersion(c, page, 2);
 	expect(browser).not.toHaveBeenCalled();

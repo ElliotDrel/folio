@@ -18,17 +18,6 @@ export function unb64url(s: string): Uint8Array | null {
 	return new Uint8Array(Buffer.from(s, "base64url"));
 }
 
-/** Go's decodeB64: standard alphabet, padded or (after trimming '=') raw. */
-export function decodeB64(s: string): Uint8Array | null {
-	s = s.trim();
-	const padded = s.length % 4 === 0 && /^[A-Za-z0-9+/]*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(s);
-	if (!padded) {
-		s = s.replace(/=+$/, "");
-		if (!/^[A-Za-z0-9+/]*$/.test(s) || s.length % 4 === 1) return null;
-	}
-	return new Uint8Array(Buffer.from(s, "base64"));
-}
-
 export function hex(b: ArrayBuffer | Uint8Array): string {
 	const u = b instanceof Uint8Array ? b : new Uint8Array(b);
 	return Buffer.from(u.buffer, u.byteOffset, u.byteLength).toString("hex");
