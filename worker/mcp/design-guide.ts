@@ -175,7 +175,7 @@ slider.oninput = draw;
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
   const end = Number(slider.value);
   slider.value = 3;
-  const timer = setInterval(() => { slider.value++; draw(); if (slider.value >= end) clearInterval(timer); }, 250);
+  const timer = setInterval(() => { slider.value++; draw(); if (slider.value >= end) clearInterval(timer); }, 140);
   for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => clearInterval(timer), { capture: true });
 }
 draw();
