@@ -147,7 +147,7 @@ function layout(o: { head: string; css: string; nonce: string; action?: string; 
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="/_folio/favicon.svg">
 <meta name="theme-color" content="#fcfaf7">
 ${o.head}
 <link rel="preload" href="/_folio/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
