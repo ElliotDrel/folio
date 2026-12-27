@@ -3,12 +3,11 @@ import type { Settings } from "../../shared/types.ts";
 import type { Ctx } from "../ctx.ts";
 import { HttpError } from "../lib/util.ts";
 
-export const DEFAULT_SETTINGS: Settings = { shareGoogle: true, shareExpiresDays: null, shareAlert: true };
+export const DEFAULT_SETTINGS: Settings = { shareGoogle: true, shareExpiresDays: null };
 const schema = z
 	.strictObject({
 		shareGoogle: z.boolean(),
 		shareExpiresDays: z.int().positive().max(36500).nullable(),
-		shareAlert: z.boolean(),
 	})
 	.partial();
 

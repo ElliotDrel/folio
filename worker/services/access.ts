@@ -12,15 +12,15 @@ export async function sign(c: Ctx, message: string) {
 export async function passwordHash(password: string, salt = randomBytes(16)) {
 	const key = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveBits"]);
 	const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 10000 }, key, 256);
-	return b64url(salt) + "." + b64url(new Uint8Array(bits));
+	return `${b64url(salt)}.${b64url(new Uint8Array(bits))}`;
 }
 export async function verifyPassword(password: string, stored: string) {
 	const salt = unb64url(stored.split(".")[0]);
 	return !!salt && safeEqual(stored, await passwordHash(password, salt));
 }
 export async function grantFor(c: Ctx, s: LinkAccess, expires = Date.now() + 7200000) {
-	const payload = s.id + "." + expires;
-	return payload + "." + (await sign(c, ["grant", payload, s.version, s.password_hash].join("|")));
+	const payload = `${s.id}.${expires}`;
+	return `${payload}.${await sign(c, ["grant", payload, s.version, s.password_hash].join("|"))}`;
 }
 export async function validGrant(c: Ctx, s: LinkAccess, grant: string) {
 	const expiry = Number(grant.split(".")[1]);

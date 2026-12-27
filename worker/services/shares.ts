@@ -24,7 +24,7 @@ interface Row {
 	expires_at: number | null;
 	off_at: number | null;
 	password_hash: string;
-	alert: number;
+
 	views: number;
 	visitors: number;
 	last_viewed_at: number | null;
@@ -35,7 +35,7 @@ interface Row {
 function info(c: Ctx, s: Row): ShareInfo {
 	return {
 		id: s.id,
-		url: c.publicUrl + "/s/" + s.id,
+		url: `${c.publicUrl}/s/${s.id}`,
 		pageId: s.page_id,
 		version: s.version,
 		name: s.name,
@@ -43,7 +43,7 @@ function info(c: Ctx, s: Row): ShareInfo {
 		google: !!s.google && !s.password_hash,
 		expiresAt: s.expires_at,
 		hasPassword: !!s.password_hash,
-		alert: !!s.alert,
+
 		views: s.views,
 		visitors: s.visitors,
 		lastViewedAt: s.last_viewed_at,
@@ -65,7 +65,7 @@ const schema = z
 		google: z.boolean(),
 		expiresAt: z.int().nullable(),
 		password: z.string().min(1).max(512).nullable(),
-		alert: z.boolean(),
+
 		on: z.boolean(),
 		acceptFindings: z.boolean(),
 	})
@@ -115,7 +115,7 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 				? ""
 				: await passwordHash(patch.password);
 	const google = !hash && (patch.google ?? (old ? !!old.google : defaults.shareGoogle));
-	const alert = patch.alert ?? (old ? !!old.alert : defaults.shareAlert);
+
 	const now = Date.now();
 	if (on && expiry !== null && expiry <= now && (!old || patch.on || patch.expiresAt !== undefined))
 		throw new HttpError(400, "Set a future expiry or use null for no expiry.");
@@ -126,18 +126,18 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 		expiry,
 		on ? null : (old?.off_at ?? now),
 		hash,
-		Number(alert),
+
 		Math.max(now, (old?.updated_at ?? 0) + 1),
 	];
 	// Compare the revision so a stale edit cannot undo a concurrent revocation.
 	const stmt = old
 		? c.db
-				.prepare(`UPDATE shares SET version=?,name=?,google=?,expires_at=?,off_at=?,password_hash=?,alert=?,updated_at=?
+				.prepare(`UPDATE shares SET version=?,name=?,google=?,expires_at=?,off_at=?,password_hash=?,updated_at=?
  WHERE id=? AND updated_at=? RETURNING *`)
 				.bind(...values, old.id, old.updated_at)
 		: c.db
-				.prepare(`INSERT INTO shares(version,name,google,expires_at,off_at,password_hash,alert,updated_at,id,page_id,created_by,created_at)
- VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
+				.prepare(`INSERT INTO shares(version,name,google,expires_at,off_at,password_hash,updated_at,id,page_id,created_by,created_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
 				.bind(...values, newID(8).slice(0, 12), pageId, actor.name, now);
 	const row = await stmt.first<Row>();
 	if (!row) throw new HttpError(409, "The link changed. Reload before editing.");

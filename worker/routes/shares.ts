@@ -1,7 +1,7 @@
 import { OWNER } from "../ctx.ts";
 import { json, readJSON } from "../lib/util.ts";
 import type { Route } from "../router.ts";
-import { listActivity, markActivitySeen } from "../services/activity.ts";
+
 import { getSettings, updateSettings } from "../services/settings.ts";
 import { createShare, ShareBlockedError, updateShare } from "../services/shares.ts";
 
@@ -32,15 +32,5 @@ export const shareRoutes: Route[] = [
 		path: "/api/settings",
 		guard: "session",
 		handler: async (c) => json(200, await updateSettings(c, await readJSON(c.req))),
-	},
-	{ method: "GET", path: "/api/activity", guard: "session", handler: async (c) => json(200, await listActivity(c)) },
-	{
-		method: "POST",
-		path: "/api/activity/seen",
-		guard: "session",
-		handler: async (c) => {
-			await markActivitySeen(c);
-			return json(200, { ok: true });
-		},
 	},
 ];

@@ -55,7 +55,7 @@ Last updated 2026-12-27. Decisions are Elliot's unless marked "proposed".
 - Default: on Google, in the sitemap, never expires. Each link can override, by Elliot in the page header or by an agent.
 - On expiry or turn-off: the link stops working (410) and leaves the sitemap at once.
 - Links with a password stay off Google.
-- elliotdrel.com header on shared pages. Preview image and title for iMessage. Alert when a link is opened.
+- elliotdrel.com header on shared pages. Preview image and title for iMessage.
 - Scan for keys and private details before a link is created. The agent says the page becomes public.
 
 ## Quality and safety
@@ -66,7 +66,7 @@ Last updated 2026-12-27. Decisions are Elliot's unless marked "proposed".
 
 ## Not building
 
-View limits, public gallery, recipient comments, reading-time analytics, email gate, CLI.
+Alerts when a link is opened, view limits, public gallery, recipient comments, reading-time analytics, email gate, CLI.
 
 ## 9artifacts bugs to fix
 

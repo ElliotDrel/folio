@@ -24,7 +24,7 @@ One Cloudflare Worker serves two hosts. `folio.elliotdrel.com` is the app, API, 
 - R2 keys are `files/{pageId}/{uploadId}/{name}`. `uploadId` is random. Nothing is ever overwritten.
 - A publish writes files to R2 first, then commits one D1 batch: version, page row, search row. If the batch fails, delete only this upload's keys. After the batch commits, nothing may delete them.
 - The version number is assigned inside the batch from `pages.latest`, guarded by `base_version`. A lost race returns 409 with the current version.
-- Work after the commit (live events, browser checks, preview image, alerts) runs in `waitUntil` and can never fail a publish.
+- Work after the commit (live events, browser checks, preview image) runs in `waitUntil` and can never fail a publish.
 - Errors are `HttpError(status, message)` and become `{ "error": message }`. Messages say what to do next, because agents read them.
 - The free plan allows 10 ms of CPU per request. Stream, use HTMLRewriter, and leave diffing to the browser.
 
@@ -80,8 +80,6 @@ All need a session. Bodies and results are the types in `shared/types.ts`.
 | `GET /api/connections`                                     |                                                        | `Connection[]`                      |
 | `PATCH /api/connections/{id}`                              | `{ name?, canPublish?, canShare?, canDelete? }`        | `Connection[]`                      |
 | `DELETE /api/connections/{id}`                             |                                                        | `Connection[]`, disconnects at once |
-| `GET /api/activity`                                        |                                                        | `Activity[]`, newest 50             |
-| `POST /api/activity/seen`                                  |                                                        | `{ ok }`                            |
 | `GET /api/oauth/request?…`                                 | the client's query, unchanged                          | `ConsentRequest`                    |
 | `POST /api/oauth/decision`                                 | `{ handle, approve, canPublish, canShare, canDelete }` | `{ redirect }`                      |
 
