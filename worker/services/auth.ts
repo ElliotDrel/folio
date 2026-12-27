@@ -39,8 +39,11 @@ export async function hasSession(c: Ctx): Promise<boolean> {
 			.first())
 	);
 }
-export async function me(c: Ctx, signedIn = hasSession(c)): Promise<Me> {
-	return { signedIn: await signedIn, needsSetup: !(await c.db.prepare("SELECT 1 FROM passkeys LIMIT 1").first()) };
+export async function me(c: Ctx, signedIn?: boolean): Promise<Me> {
+	return {
+		signedIn: signedIn ?? (await hasSession(c)),
+		needsSetup: !(await c.db.prepare("SELECT 1 FROM passkeys LIMIT 1").first()),
+	};
 }
 async function start(c: Ctx, key: string | null) {
 	const sid = b64url(randomBytes(32));
@@ -48,7 +51,7 @@ async function start(c: Ctx, key: string | null) {
 		.prepare("INSERT INTO sessions(hash,passkey_id,expires_at) VALUES (?,?,?)")
 		.bind(await hashSecret(sid), key, Date.now() + ttl * 1000)
 		.run();
-	return json(200, await me(c, Promise.resolve(true)), { "Set-Cookie": cookie(c, sid) });
+	return json(200, await me(c, true), { "Set-Cookie": cookie(c, sid) });
 }
 export async function setup(c: Ctx, token: string) {
 	await limitAttempts(c, "setup");
@@ -62,7 +65,7 @@ export async function logout(c: Ctx) {
 		.prepare("DELETE FROM sessions WHERE hash=?")
 		.bind(await hashSecret(session(c) ?? ""))
 		.run();
-	return json(200, await me(c, Promise.resolve(false)), { "Set-Cookie": cookie(c, "") });
+	return json(200, await me(c, false), { "Set-Cookie": cookie(c, "") });
 }
 export async function passkeys(c: Ctx) {
 	return (
