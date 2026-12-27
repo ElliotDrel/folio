@@ -1,0 +1,336 @@
+@import "tailwindcss";
+@import "@fontsource-variable/albert-sans/wght.css";
+@import "@fontsource-variable/bricolage-grotesque/wght.css";
+
+@source "./**/*.{ts,tsx}";
+
+/* Tokens copied from elliotdrel.com (src/app/globals.css). Keep the two in step. */
+:root {
+	--bg: oklch(0.985 0.005 80);
+	--bg-surface: oklch(0.97 0.005 80);
+	--text-primary: oklch(0.15 0.01 80);
+	--text-secondary: oklch(0.45 0.01 80);
+	/* Lightness here is set by WCAG AA against --bg and --bg-surface. Do not lighten. */
+	--text-tertiary: oklch(0.54 0.008 80);
+	--accent: oklch(0.57 0.22 25);
+	--accent-hover: oklch(0.5 0.22 25);
+	--accent-light: oklch(0.57 0.22 25 / 0.08);
+	--border: oklch(0.15 0.01 80 / 0.08);
+	--border-strong: oklch(0.15 0.01 80 / 0.15);
+
+	/* Folio only: added text in Compare. The site has no "good" color. */
+	--added: oklch(0.42 0.1 150);
+	--added-light: oklch(0.6 0.14 150 / 0.14);
+	/* Edges of inputs and switches need 3:1 to be seen. */
+	--control: oklch(0.6 0.008 80);
+
+	color-scheme: light;
+}
+
+@theme inline {
+	--color-bg: var(--bg);
+	--color-bg-surface: var(--bg-surface);
+	--color-text-primary: var(--text-primary);
+	--color-text-secondary: var(--text-secondary);
+	--color-text-tertiary: var(--text-tertiary);
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-light: var(--accent-light);
+	--color-border: var(--border);
+	--color-border-strong: var(--border-strong);
+	--color-added: var(--added);
+	--color-added-light: var(--added-light);
+	--color-control: var(--control);
+	--font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+	--font-body: "Albert Sans Variable", system-ui, sans-serif;
+}
+
+@utility tap-target {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+}
+
+/* Side padding that clears the notch when a phone is on its side. */
+@utility gutter {
+	padding-left: max(24px, env(safe-area-inset-left));
+	padding-right: max(24px, env(safe-area-inset-right));
+}
+
+@utility safe-bottom {
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+@layer base {
+	html {
+		-webkit-text-size-adjust: 100%;
+	}
+
+	body {
+		background: var(--bg);
+		color: var(--text-primary);
+		font-family: var(--font-body);
+		-webkit-font-smoothing: antialiased;
+	}
+
+	button,
+	summary,
+	select {
+		cursor: pointer;
+	}
+
+	button:disabled {
+		cursor: default;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+	::selection {
+		background: oklch(0.57 0.22 25 / 0.2);
+	}
+
+	summary {
+		list-style: none;
+	}
+
+	summary::-webkit-details-marker {
+		display: none;
+	}
+
+	dialog,
+	[popover] {
+		margin: 0;
+		color: inherit;
+	}
+}
+
+@layer components {
+	.text-heading-1 {
+		font-size: clamp(1.75rem, 3vw, 2.5rem);
+		line-height: 1.1;
+		letter-spacing: -0.02em;
+		font-weight: 700;
+		font-family: var(--font-display);
+	}
+
+	.text-heading-2 {
+		font-size: clamp(1.25rem, 2vw, 1.5rem);
+		line-height: 1.2;
+		letter-spacing: -0.01em;
+		font-weight: 600;
+		font-family: var(--font-display);
+	}
+
+	.text-body {
+		font-size: clamp(1rem, 1.2vw, 1.125rem);
+		line-height: 1.6;
+	}
+
+	.text-body-sm {
+		font-size: 0.875rem;
+		line-height: 1.5;
+	}
+
+	/* The one loud thing on the dashboard. */
+	.text-search {
+		min-height: 44px;
+		font-size: clamp(2.5rem, 8vw, 6rem);
+		line-height: 1.05;
+		letter-spacing: -0.03em;
+		font-weight: 800;
+		font-family: var(--font-display);
+	}
+
+	.btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 8px 20px;
+		border: 1px solid var(--text-primary);
+		font-size: 0.875rem;
+		line-height: 1.3;
+		font-weight: 500;
+		transition:
+			background-color 0.15s,
+			color 0.15s;
+	}
+
+	.btn:disabled {
+		opacity: 0.5;
+	}
+
+	.btn-primary {
+		background: var(--text-primary);
+		color: var(--bg);
+	}
+
+	.btn-danger {
+		border-color: var(--accent);
+		color: var(--accent-hover);
+	}
+
+	@media (hover: hover) {
+		.btn:not(:disabled):hover {
+			background: var(--text-primary);
+			color: var(--bg);
+		}
+
+		.btn-primary:not(:disabled):hover {
+			background: var(--accent);
+			border-color: var(--accent);
+		}
+
+		.btn-danger:not(:disabled):hover {
+			background: var(--accent);
+			color: var(--bg);
+		}
+	}
+
+	/* A text-only action. */
+	.link {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		font-size: 0.875rem;
+		color: var(--text-secondary);
+		text-decoration: underline;
+		text-decoration-color: var(--border-strong);
+		text-underline-offset: 4px;
+	}
+
+	.link:hover {
+		color: var(--text-primary);
+		text-decoration-color: currentColor;
+	}
+
+	.field {
+		width: 100%;
+		min-height: 44px;
+		padding: 8px 12px;
+		border: 1px solid var(--control);
+		border-radius: 0;
+		background: var(--bg);
+		/* 16px stops iPhones from zooming in on focus. */
+		font-size: 1rem;
+		line-height: 1.5;
+	}
+
+	.field::placeholder {
+		color: var(--text-tertiary);
+	}
+
+	.field:focus-visible {
+		outline-offset: -1px;
+	}
+
+	.switch {
+		appearance: none;
+		flex: none;
+		position: relative;
+		width: 40px;
+		height: 24px;
+		border: 1px solid var(--control);
+		background: var(--bg);
+		cursor: pointer;
+		transition: background-color 0.15s;
+	}
+
+	.switch::after {
+		content: "";
+		position: absolute;
+		top: 4px;
+		left: 4px;
+		width: 14px;
+		height: 14px;
+		background: var(--control);
+		transition: transform 0.15s;
+	}
+
+	.switch:checked {
+		background: var(--text-primary);
+		border-color: var(--text-primary);
+	}
+
+	.switch:checked::after {
+		background: var(--bg);
+		transform: translateX(16px);
+	}
+
+	.switch:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+
+	.menu-item {
+		display: flex;
+		align-items: center;
+		width: 100%;
+		min-height: 44px;
+		padding: 8px 16px;
+		text-align: left;
+		font-size: 0.875rem;
+	}
+
+	.menu-item:hover,
+	.menu-item:focus-visible {
+		background: var(--bg-surface);
+	}
+
+	.menu-item:focus-visible {
+		outline-offset: -2px;
+	}
+
+	.sheet {
+		position: fixed;
+		width: 100%;
+		max-width: none;
+		max-height: 92dvh;
+		inset: auto 0 0;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+		background: var(--bg);
+		border-top: 2px solid var(--text-primary);
+	}
+
+	.sheet::backdrop {
+		background: oklch(0.15 0.01 80 / 0.45);
+	}
+
+	@media (min-width: 640px) {
+		.sheet {
+			inset: 0;
+			margin: 10dvh auto auto;
+			width: min(560px, calc(100vw - 48px));
+			max-height: 80dvh;
+			height: fit-content;
+		}
+	}
+
+	/* A page that just arrived. */
+	.row-new {
+		animation: row-new 2.4s ease-out;
+	}
+}
+
+@keyframes row-new {
+	from {
+		background: var(--accent-light);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		/* biome-ignore-start lint/complexity/noImportantStyles: this must win over every other rule. */
+		animation: none !important;
+		transition: none !important;
+		scroll-behavior: auto !important;
+		/* biome-ignore-end lint/complexity/noImportantStyles: this must win over every other rule. */
+	}
+}
