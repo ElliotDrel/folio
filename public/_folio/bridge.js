@@ -75,6 +75,20 @@
 	const clean = (s) => (s || "").replace(/\s+/g, " ").trim();
 	let updateBar;
 
+	// Tells Folio about answers the reader has not copied yet, so a new version waits for them.
+	let touched = false;
+	let pending = false;
+	const sendAnswers = () => {
+		const now = touched && (all(OPTION).some(isPicked) || all(NOTE).some((n) => n.value.trim() !== ""));
+		if (now !== pending) post({ folio: "answers", pending: now });
+		pending = now;
+	};
+	const answered = () => {
+		touched = true;
+		setup();
+		sendAnswers();
+	};
+
 	const setup = () => {
 		const groups = all(GROUP);
 		if (!groups.length) return;
@@ -106,7 +120,7 @@
 		if (!group) return;
 		if (isMultiple(group)) option.ariaChecked = !isPicked(option);
 		else for (const o of optionsOf(group)) o.ariaChecked = o === option;
-		setup();
+		answered();
 	};
 
 	const describe = ({ dataset, textContent }) => {
@@ -151,6 +165,9 @@ textarea{flex:1 1 100%;min-width:0;height:120px;margin:0 16px 12px 0;font-size:1
 			try {
 				await navigator.clipboard.writeText(text);
 				button.textContent = "Copied";
+				// An answer changed while the copy ran is not in it.
+				if (reply() === text) touched = false;
+				sendAnswers();
 			} catch {
 				// Never claim a copy that may not have happened. Hand over the text instead.
 				button.textContent = "Copy reply";
@@ -189,7 +206,7 @@ textarea{flex:1 1 100%;min-width:0;height:120px;margin:0 16px 12px 0;font-size:1
 		} else return;
 		e.preventDefault();
 	});
-	on(doc, "input", (e) => e.target.matches(NOTE) && setup());
+	on(doc, "input", (e) => e.target.matches(NOTE) && answered());
 
 	const start = safe(() => {
 		if (parent) watchReader();

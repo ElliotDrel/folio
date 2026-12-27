@@ -77,6 +77,7 @@ export interface PageSummary {
 	updatedAt: number;
 	deletedAt: number | null;
 	openComments: number;
+	/** Links that work now or, for a page in the trash, would work again after it is put back. */
 	liveShares: number;
 	views: number;
 	visitors: number;
@@ -188,5 +189,7 @@ export type BridgeToParent =
 	| { folio: "ready" }
 	| { folio: "selection"; text: string }
 	| { folio: "scroll"; y: number }
-	| { folio: "copy"; text: string };
+	| { folio: "copy"; text: string }
+	/** The reader has picks or notes that are not copied yet, so the page must not be replaced. */
+	| { folio: "answers"; pending: boolean };
 export type ParentToBridge = { folio: "restore-scroll"; y: number };

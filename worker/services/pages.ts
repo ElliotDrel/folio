@@ -63,7 +63,7 @@ export interface ListQuery {
 type SummaryRow = Omit<PageSummary, "tags" | "pinned" | "url"> & { tags: string; pinned: number; score: number };
 const summaryColumns = `p.id,p.title,p.tags,p.pinned,p.latest version,v.agent,p.created_at createdAt,p.updated_at updatedAt,p.deleted_at deletedAt,
  (SELECT count(*) FROM comments WHERE page_id=p.id AND parent_id IS NULL AND resolved_at IS NULL) openComments,
- (SELECT count(*) FROM shares WHERE page_id=p.id AND off_at IS NULL AND (expires_at IS NULL OR expires_at>?) AND p.deleted_at IS NULL) liveShares,
+ (SELECT count(*) FROM shares WHERE page_id=p.id AND off_at IS NULL AND (expires_at IS NULL OR expires_at>?)) liveShares,
  (SELECT coalesce(sum(views),0) FROM shares WHERE page_id=p.id) views,
  (SELECT coalesce(sum(visitors),0) FROM shares WHERE page_id=p.id) visitors`;
 const pageJoin = "pages p JOIN versions v ON v.page_id=p.id AND v.n=p.latest";
