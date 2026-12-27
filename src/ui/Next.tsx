@@ -1,11 +1,12 @@
 import { useEffect } from "react";
 import { Navigate } from "react-router";
+import { fullLoad } from "../lib/format.ts";
 
-/** Goes where the visitor was headed. Raw files and consent need the server's exact address, so they load in full. */
+/** Goes where the visitor was headed. `to` comes from safeNext. */
 export function Next({ to }: { to: string }) {
-	const full = /^\/(authorize$|authorize\?)|^\/[^?]*\/(raw|md)$/.test(to);
+	const full = fullLoad(to, location.origin);
 	useEffect(() => {
-		if (full) location.replace(to);
-	}, [full, to]);
+		if (full) location.replace(full);
+	}, [full]);
 	return full ? null : <Navigate replace to={to} />;
 }

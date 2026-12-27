@@ -1,14 +1,17 @@
-import { type ReactNode, type SubmitEvent, useState } from "react";
+import { type ReactNode, type SubmitEvent, useRef, useState } from "react";
 import type { Connection, Settings as SettingsData } from "../../shared/types.ts";
 import { api, messageOf } from "../lib/api.ts";
-import { clearDrafts } from "../lib/drafts.ts";
+import { clearDrafts, countDrafts } from "../lib/drafts.ts";
+import { plural } from "../lib/format.ts";
 import { createPasskey, deviceName } from "../lib/passkey.ts";
+import { WriteQueue } from "../lib/queue.ts";
 import { useSession, useTitle } from "../lib/session.ts";
 import { toast } from "../lib/toast.ts";
 import { type Loaded, useLoad } from "../lib/useLoad.ts";
 import { Ago, Failed, FieldError, Loading, SwitchRow } from "../ui/bits.tsx";
 import { Confirm } from "../ui/Confirm.tsx";
 import { ConnectSteps } from "../ui/ConnectSteps.tsx";
+import { Dialog } from "../ui/Dialog.tsx";
 import { TopBar } from "../ui/TopBar.tsx";
 
 export default function Settings() {
@@ -53,24 +56,36 @@ function Section({ title, note, children }: { title: string; note?: string; chil
 	);
 }
 
-/** Shows a change at once and puts the old value back if the server says no. */
-async function optimistic<T>(res: Loaded<T>, next: T, save: () => Promise<T>) {
-	const before = res.data;
-	res.set(next);
-	try {
-		res.set(await save());
-	} catch (e) {
-		if (before !== null) res.set(before);
-		toast(messageOf(e));
-	}
+/**
+ * Shows a change at once and saves it. Changes to the same thing are sent one at a time, so the last
+ * tap wins. After a failure the saved values are loaded again, because they may differ from both.
+ */
+function useSave<T>(res: Loaded<T>) {
+	const queue = useRef(new WriteQueue());
+	return async (key: string, show: (now: T) => T, write: () => Promise<T>, keep: (now: T, saved: T) => T) => {
+		res.set(show);
+		try {
+			const saved = await queue.current.run(key, write);
+			if (saved !== undefined) res.set((now) => keep(now, saved));
+		} catch (e) {
+			toast(messageOf(e));
+			res.reload();
+		}
+	};
 }
 
 function ShareDefaults() {
 	const res = useLoad<SettingsData>(api.settings);
 	const { data, error, reload } = res;
+	const save = useSave(res);
 	if (!data) return error ? <Failed error={error} onRetry={reload} /> : <Loading />;
 	const change = (patch: Partial<SettingsData>) =>
-		void optimistic(res, { ...data, ...patch }, () => api.updateSettings(patch));
+		void save(
+			"settings",
+			(now) => ({ ...now, ...patch }),
+			() => api.updateSettings(patch),
+			(_, saved) => saved,
+		);
 	const days = [1, 7, 30];
 	const custom = data.shareExpiresDays !== null && !days.includes(data.shareExpiresDays);
 	return (
@@ -105,6 +120,7 @@ function ShareDefaults() {
 function Connections() {
 	const res = useLoad<Connection[]>(api.connections);
 	const { data, error, reload } = res;
+	const save = useSave(res);
 	if (!data) return error ? <Failed error={error} onRetry={reload} /> : <Loading />;
 	if (data.length === 0) {
 		return (
@@ -112,10 +128,12 @@ function Connections() {
 		);
 	}
 	const change = (c: Connection, patch: Partial<Connection>) =>
-		void optimistic(
-			res,
-			data.map((x) => (x.id === c.id ? { ...x, ...patch } : x)),
+		void save(
+			c.id,
+			(now) => now.map((x) => (x.id === c.id ? { ...x, ...patch } : x)),
 			() => api.updateConnection(c.id, patch),
+			// Only this app's row, because another one may have a change on its way.
+			(now, saved) => now.map((x) => (x.id === c.id ? (saved.find((s) => s.id === c.id) ?? x) : x)),
 		);
 	const disconnect = async (c: Connection) => {
 		try {
@@ -251,24 +269,49 @@ function Passkeys() {
 function SignOut() {
 	const { me, setMe } = useSession();
 	const [busy, setBusy] = useState(false);
+	/** Pages with an unsent comment, while asking what to do about them. */
+	const [unsent, setUnsent] = useState(0);
+	const signOut = async () => {
+		setBusy(true);
+		try {
+			await api.logout();
+			clearDrafts();
+			setMe({ ...me, signedIn: false });
+		} catch (e) {
+			toast(messageOf(e));
+			setBusy(false);
+		}
+	};
 	return (
-		<button
-			type="button"
-			className="btn"
-			disabled={busy}
-			onClick={async () => {
-				setBusy(true);
-				try {
-					await api.logout();
-					clearDrafts();
-					setMe({ ...me, signedIn: false });
-				} catch (e) {
-					toast(messageOf(e));
-					setBusy(false);
-				}
-			}}
-		>
-			Sign out
-		</button>
+		<>
+			<button
+				type="button"
+				className="btn"
+				disabled={busy}
+				onClick={() => {
+					const drafts = countDrafts();
+					if (drafts > 0) setUnsent(drafts);
+					else void signOut();
+				}}
+			>
+				Sign out
+			</button>
+			{unsent > 0 && (
+				<Dialog title="Discard unsent comments?" onClose={() => setUnsent(0)}>
+					<p className="text-body-sm">
+						You have started comments on {plural(unsent, "page", "pages")} without sending them. Signing out deletes
+						them from this browser.
+					</p>
+					<div className="mt-6 flex flex-col gap-3 sm:flex-row">
+						<button type="button" className="btn btn-primary" onClick={() => setUnsent(0)}>
+							Stay signed in
+						</button>
+						<button type="button" className="btn btn-danger" disabled={busy} onClick={() => void signOut()}>
+							Discard and sign out
+						</button>
+					</div>
+				</Dialog>
+			)}
+		</>
 	);
 }

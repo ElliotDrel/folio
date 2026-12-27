@@ -34,10 +34,11 @@ async function retry(value: string, done: string) {
 }
 
 /**
- * A page asked to copy. The page also tries on its own and shows the text if that fails, so stay
- * quiet when this browser refuses here.
+ * A page asked to copy. Only a tap may change the clipboard, so a page cannot do it on its own. The
+ * page also tries by itself and shows the text if that fails, so stay quiet when this browser refuses.
  */
 export async function copyForPage(text: string) {
+	if (!navigator.userActivation?.isActive) return;
 	try {
 		await navigator.clipboard.writeText(text);
 		toast("Copied");

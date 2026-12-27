@@ -307,6 +307,7 @@
 		overflow-y: auto;
 		overscroll-behavior: contain;
 		background: var(--bg);
+		color: var(--text-primary);
 		border-top: 2px solid var(--text-primary);
 	}
 

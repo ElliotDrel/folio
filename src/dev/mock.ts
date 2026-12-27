@@ -45,6 +45,9 @@ export function installMock(mode: string) {
 		const s: LiveSocket = {
 			onmessage: null,
 			onclose: null,
+			send() {
+				if (socketsUp) setTimeout(() => s.onmessage?.(new MessageEvent("message", { data: "pong" })), 20);
+			},
 			close() {
 				sockets.delete(s);
 			},
@@ -95,6 +98,10 @@ export function installMock(mode: string) {
 			pages.set(id, blankPage(id, "A page that just arrived", now()));
 			send({ type: "page", pageId: id, version: 1 });
 			return 1;
+		},
+		/** Keeps the socket open but silent, as a sleeping network does. */
+		freeze() {
+			socketsUp = false;
 		},
 		socket(up: boolean) {
 			socketsUp = up;

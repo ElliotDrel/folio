@@ -83,14 +83,14 @@ export function Comments(props: Props) {
 function Thread({ comment: c, ...props }: Props & { comment: CommentInfo }) {
 	const { pageId, comments, shown, draft, onDraft, onComments } = props;
 	const replies = comments.filter((r) => r.parentId === c.id).sort((a, b) => a.createdAt - b.createdAt);
-	const text = draft.replies[c.id];
+	const reply = draft.replies[c.id];
 	const [busy, setBusy] = useState(false);
 	const isResolved = c.resolvedAt !== null;
 	const setReply = (value: string | undefined) =>
 		onDraft((d) => {
 			const next = { ...d.replies };
 			if (value === undefined) delete next[c.id];
-			else next[c.id] = value;
+			else next[c.id] = { body: value, version: value.trim() ? (next[c.id]?.version ?? shown) : null };
 			return { ...d, replies: next };
 		});
 
@@ -139,7 +139,7 @@ function Thread({ comment: c, ...props }: Props & { comment: CommentInfo }) {
 					{c.resolvedBy && ` by ${c.resolvedBy === "You" ? "you" : c.resolvedBy}`}
 				</p>
 			)}
-			{text === undefined ? (
+			{reply === undefined ? (
 				<div className="-mb-3 flex flex-wrap gap-x-4">
 					<button type="button" className="link" onClick={() => setReply("")}>
 						Reply
@@ -167,11 +167,13 @@ function Thread({ comment: c, ...props }: Props & { comment: CommentInfo }) {
 			) : (
 				<Write
 					label="Reply"
-					value={text}
+					value={reply.body}
+					version={reply.version}
+					shown={shown}
 					onValue={setReply}
-					autoFocus={text === ""}
+					autoFocus={reply.body === ""}
 					send={async (body) => {
-						onComments(await api.addComment(pageId, { body, version: shown, parentId: c.id }));
+						onComments(await api.addComment(pageId, { body, version: reply.version ?? shown, parentId: c.id }));
 						setReply(undefined);
 					}}
 					onCancel={() => setReply(undefined)}
@@ -214,7 +216,7 @@ function Composer({ pageId, shown, draft, onDraft, onComments, focusSignal }: Pr
 						type="button"
 						aria-label="Remove quote"
 						className="tap-target -mt-3 min-w-[44px] justify-center text-text-secondary hover:text-text-primary"
-						onClick={() => onDraft((d) => ({ ...d, quote: "", version: null }))}
+						onClick={() => onDraft((d) => ({ ...d, quote: "", version: d.body.trim() ? d.version : null }))}
 					>
 						<Icon name="close" size={14} />
 					</button>
@@ -224,12 +226,16 @@ function Composer({ pageId, shown, draft, onDraft, onComments, focusSignal }: Pr
 				label="Comment"
 				value={draft.body}
 				focusSignal={focusSignal}
-				onValue={(body) => onDraft((d) => ({ ...d, body }))}
+				version={draft.version}
+				shown={shown}
+				onValue={(body) =>
+					onDraft((d) => ({ ...d, body, version: body.trim() || d.quote ? (d.version ?? shown) : null }))
+				}
 				send={async (body) => {
 					onComments(
 						await api.addComment(pageId, {
 							body,
-							version: draft.quote ? (draft.version ?? shown) : shown,
+							version: draft.version ?? shown,
 							...(draft.quote ? { quote: draft.quote } : {}),
 						}),
 					);
@@ -244,6 +250,8 @@ function Composer({ pageId, shown, draft, onDraft, onComments, focusSignal }: Pr
 function Write({
 	label,
 	value,
+	version,
+	shown,
 	onValue,
 	send,
 	onCancel,
@@ -252,6 +260,9 @@ function Write({
 }: {
 	label: string;
 	value: string;
+	/** Where this will be filed. Fixed once writing starts. */
+	version: number | null;
+	shown: number;
 	onValue: (v: string) => void;
 	send: (body: string) => Promise<void>;
 	onCancel?: () => void;
@@ -304,6 +315,11 @@ function Write({
 				<div className="mt-1">
 					<FieldError>{error}</FieldError>
 				</div>
+			)}
+			{version !== null && version !== shown && (
+				<p className="mt-1 text-body-sm text-text-secondary">
+					About v{version}, not v{shown} on your screen.
+				</p>
 			)}
 			{(value.trim() || onCancel) && (
 				<div className="mt-2 flex items-center gap-4">
