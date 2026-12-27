@@ -109,8 +109,9 @@ function Findings({ blocked, onDone }: { blocked: Blocked; onDone: () => void })
 				keep private.
 			</p>
 			<ul className="mt-4 divide-y divide-border border-y border-border-strong">
-				{findings.map((f) => (
-					<li key={`${f.file}:${f.line}:${f.kind}:${f.preview}`} className="py-3 text-body-sm">
+				{findings.map((f, i) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: a fixed list, where one line can repeat the same finding.
+					<li key={i} className="py-3 text-body-sm">
 						<span className="flex flex-wrap items-baseline justify-between gap-x-4">
 							<strong className={`font-semibold ${f.kind === "secret" ? "text-accent-hover" : ""}`}>
 								{KIND[f.kind] ?? "Private detail"}
