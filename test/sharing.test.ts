@@ -171,7 +171,7 @@ it("limits password failures and repeated missing links", async () => {
 	const s = await createShare(context(), OWNER, page, { password: "testing" });
 	for (let i = 0; i < 5; i++) expect((await app(s.url, { method: "POST", body: "password=wrong" })).status).toBe(401);
 	expect((await app(s.url, { method: "POST", body: "password=testing" })).status).toBe(429);
-	for (let i = 1; i <= 15; i++) {
+	for (let i = 1; i <= 94; i++) {
 		const res = await app(s.url, {
 			method: "POST",
 			headers: { "CF-Connecting-IP": `192.0.2.${i}` },
@@ -180,7 +180,7 @@ it("limits password failures and repeated missing links", async () => {
 		expect(res.status).toBe(401);
 	}
 	expect(
-		(await app(s.url, { method: "POST", headers: { "CF-Connecting-IP": "192.0.2.16" }, body: "password=testing" }))
+		(await app(s.url, { method: "POST", headers: { "CF-Connecting-IP": "198.51.100.1" }, body: "password=testing" }))
 			.status,
 	).toBe(429);
 	for (let i = 0; i < 30; i++) await app(`/s/unknown${i}`);
@@ -239,7 +239,8 @@ it("masks secrets and ignores examples, minified scripts and data URLs", () => {
 	expect(hits).toHaveLength(11);
 	expect(JSON.stringify(hits)).not.toContain(fake);
 	expect(scanText("test.txt", text.repeat(20))).toHaveLength(50);
-	expect(scanText("test.min.js", text)).toEqual([]);
+	expect(scanText("test.min.js", text).every((f) => f.kind === "secret")).toBe(true);
+	expect(scanText("test.min.js", "call(4165550123,'a@b.co')")).toEqual([]);
 	expect(
 		scanText("test.html", `name@example.com data:image/png;base64,${fake} <script integrity="sha256-${fake}">`),
 	).toEqual([]);

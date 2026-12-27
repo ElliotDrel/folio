@@ -160,15 +160,16 @@ export async function receiveUpload(c: Ctx, secret: string): Promise<PublishResu
 	const now = Date.now();
 	const claimed = await c.db
 		.prepare(
-			"UPDATE uploads SET claimed_at=? WHERE hash=? AND expires_at>? AND claimed_at IS NULL AND result IS NULL RETURNING *",
+			// A claim older than two minutes belongs to an upload that died.
+			"UPDATE uploads SET claimed_at=?1 WHERE hash=?2 AND expires_at>?1 AND coalesce(claimed_at,0)<?1-120000 AND result IS NULL RETURNING *",
 		)
-		.bind(now, secretHash, now)
+		.bind(now, secretHash)
 		.first<Link>();
 	const link = claimed ?? (await c.db.prepare("SELECT * FROM uploads WHERE hash=?").bind(secretHash).first<Link>());
 	if (!link || link.expires_at <= now) throw new HttpError(410, "Request a new upload link.");
 	if (!claimed && !link.result) throw new HttpError(409, "This upload is in progress. Retry shortly.");
 	try {
-		const actor = await connection(c, link.connection_id);
+		await connection(c, link.connection_id);
 		const headers = c.req.headers;
 		if (Number(headers.get("content-length")) > limit) throw tooBig();
 		const { type, params } = parseHeaderValue(headers.get("content-type") ?? "");
@@ -198,6 +199,11 @@ export async function receiveUpload(c: Ctx, secret: string): Promise<PublishResu
 		} finally {
 			if (link.result) await c.files.delete(files.map((f) => f.key));
 		}
+		// Permission may have been withdrawn while the file was arriving.
+		const actor = await connection(c, link.connection_id).catch(async (e) => {
+			await c.files.delete(files.map((f) => f.key));
+			throw e;
+		});
 		return await commitUpload(
 			c,
 			actor,
@@ -232,10 +238,40 @@ function fileUrl(raw: string, base?: URL) {
 export async function publishRemoteFile(
 	c: Ctx,
 	actor: Actor,
-	file: { downloadUrl: string; fileName?: string; mimeType?: string },
+	file: { downloadUrl: string; fileId: string; fileName?: string; mimeType?: string },
 	input: UploadLinkInput,
 ): Promise<PublishResult> {
 	requirePermission(actor, "publish");
+	if (actor.kind !== "agent") throw new HttpError(403, "Publish through a connected app.");
+	// ChatGPT repeats a call when it loses the reply. The same file must not become a second page.
+	const receipt = await hashSecret(
+		JSON.stringify(["file", actor.connectionId, file.fileId, input.pageId ?? null, input.baseVersion ?? null]),
+	);
+	const now = Date.now();
+	const claimed = await c.db
+		.prepare(`INSERT INTO uploads(hash,page_id,base_version,meta,connection_id,expires_at,claimed_at) VALUES(?1,?2,?3,'{}',?4,?5,?6)
+ ON CONFLICT(hash) DO UPDATE SET claimed_at=?6 WHERE result IS NULL AND coalesce(claimed_at,0)<?6-120000 RETURNING 1 ok`)
+		.bind(receipt, input.pageId ?? null, input.baseVersion ?? null, actor.connectionId, now + 86400000, now)
+		.first();
+	if (!claimed) {
+		const result = await c.db.prepare("SELECT result FROM uploads WHERE hash=?").bind(receipt).first<string>("result");
+		if (result) return JSON.parse(result);
+		throw new HttpError(409, "This file is being published. Retry shortly.");
+	}
+	try {
+		return await fetchAndPublish(c, actor, file, input, receipt);
+	} catch (e) {
+		await c.db.prepare("UPDATE uploads SET claimed_at=NULL WHERE hash=? AND result IS NULL").bind(receipt).run();
+		throw e;
+	}
+}
+async function fetchAndPublish(
+	c: Ctx,
+	actor: Actor,
+	file: { downloadUrl: string; fileName?: string; mimeType?: string },
+	input: UploadLinkInput,
+	secretHash: string,
+): Promise<PublishResult> {
 	let url = fileUrl(file.downloadUrl);
 	for (let hop = 0; hop <= 4; hop++) {
 		const res = await fetch(url, { redirect: "manual" });
@@ -255,12 +291,12 @@ export async function publishRemoteFile(
 			parseHeaderValue(res.headers.get("content-disposition") ?? "").params.filename ??
 			defaultName(parseHeaderValue(file.mimeType ?? res.headers.get("content-type") ?? "").type);
 		const files = await stage(c, input.pageId ?? pageId(), res.body, name);
-		return commitUpload(c, actor, {
-			pageId: input.pageId ?? null,
-			baseVersion: input.baseVersion ?? null,
-			meta: input.meta,
-			files,
-		});
+		return commitUpload(
+			c,
+			actor,
+			{ pageId: input.pageId ?? null, baseVersion: input.baseVersion ?? null, meta: input.meta, files },
+			{ secretHash, contentHash: await fileHash(files, input.meta.entry ?? "") },
+		);
 	}
 	throw new HttpError(400, "Too many redirects. Attach the file again.");
 }

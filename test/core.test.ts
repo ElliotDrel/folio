@@ -191,7 +191,12 @@ it("refuses off-host redirects before fetching them", async () => {
 	const mock = vi.fn(async () => Response.redirect("https://other.invalid/", 302));
 	vi.stubGlobal("fetch", mock);
 	await expect(
-		publishRemoteFile(context(), OWNER, { downloadUrl: "https://files.oaiusercontent.com/file" }, { meta: {} }),
+		publishRemoteFile(
+			context(),
+			{ kind: "agent", name: "ChatGPT", connectionId: "x", canPublish: true, canShare: false, canDelete: false },
+			{ downloadUrl: "https://files.oaiusercontent.com/file", fileId: "redirect" },
+			{ meta: {} },
+		),
 	).rejects.toMatchObject({ status: 400 });
 	expect(mock).toHaveBeenCalledTimes(1);
 });

@@ -6,6 +6,8 @@ export default defineConfig({
 		cloudflareTest(async () => ({
 			config: true,
 			miniflare: {
+				// Tests must not start a real browser. Checks give up quietly without one.
+				serviceBindings: { BROWSER: () => new Response(null, { status: 503 }) },
 				bindings: {
 					TEST_MIGRATIONS: await readD1Migrations("./migrations"),
 					SETUP_TOKEN: "test-setup-token-0123456789",

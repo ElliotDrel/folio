@@ -220,6 +220,8 @@ it("exchanges PKCE, refreshes, uses tools and applies permission changes and dis
 	});
 	expect((await call("share_page", page)).data.status).toBe(403);
 	expect((await call("delete_page", page)).data.status).toBe(403);
+	const conflict = await call("read_page", { page_id: `${page.page_id}/v1`, version: 2, format: "markdown" });
+	expect(conflict.text).toContain("Send only one");
 	const [connection] = await ok<Connection[]>(await request("/api/connections", { headers: { cookie: owner } }));
 	expect(connection.lastUsedAt).toBeTruthy();
 	const path = `/api/connections/${connection.id}`;

@@ -393,11 +393,14 @@ export async function updatePage(
 	if (!row.results.length) throw missing();
 	broadcast(c, { type: "page", pageId, version: row.results[0].latest });
 }
+const trashDays = 30;
+const purgeCutoff = () => Date.now() - trashDays * 86400000;
 async function setTrash(c: Ctx, actor: Actor, pageId: string, trash: boolean) {
 	requirePermission(actor, "delete");
 	const version = await c.db
-		.prepare("UPDATE pages SET deleted_at=? WHERE id=? RETURNING latest")
-		.bind(trash ? Date.now() : null, pageId)
+		// A page past its 30 days may already be losing files, so it can no longer be recovered.
+		.prepare("UPDATE pages SET deleted_at=? WHERE id=? AND coalesce(deleted_at,?)>=? RETURNING latest")
+		.bind(trash ? Date.now() : null, pageId, Date.now(), purgeCutoff())
 		.first<number>("latest");
 	if (!version) throw missing();
 	broadcast(c, trash ? { type: "page-deleted", pageId } : { type: "page", pageId, version });
@@ -408,22 +411,26 @@ export async function trashPage(c: Ctx, actor: Actor, pageId: string): Promise<v
 export async function recoverPage(c: Ctx, actor: Actor, pageId: string): Promise<void> {
 	return setTrash(c, actor, pageId, false);
 }
+async function deletePrefix(c: Ctx, prefix: string) {
+	let cursor: string | undefined;
+	do {
+		const list = await c.files.list({ prefix, cursor });
+		if (list.objects.length) await c.files.delete(list.objects.map((o) => o.key));
+		cursor = list.truncated ? list.cursor : undefined;
+	} while (cursor);
+}
+/** Files go first, so a storage failure leaves the page for the next run instead of orphaned files. */
 export async function purgeTrash(c: Ctx): Promise<void> {
-	const cutoff = Date.now() - 30 * 86400000;
 	const pages = await c.db
-		.prepare("SELECT id FROM pages WHERE deleted_at<? LIMIT 20")
-		.bind(cutoff)
+		.prepare("SELECT id FROM pages WHERE deleted_at<? LIMIT 10")
+		.bind(purgeCutoff())
 		.all<{ id: string }>();
 	for (const { id } of pages.results) {
-		const [versions, , deleted] = await c.db.batch<{ files: string }>([
-			c.db.prepare("SELECT files FROM versions WHERE page_id=?").bind(id),
-			c.db
-				.prepare("DELETE FROM page_search WHERE page_id=? AND EXISTS(SELECT 1 FROM pages WHERE id=? AND deleted_at<?)")
-				.bind(id, id, cutoff),
-			c.db.prepare("DELETE FROM pages WHERE id=? AND deleted_at<? RETURNING id").bind(id, cutoff),
+		await deletePrefix(c, `files/${id}/`);
+		await deletePrefix(c, `previews/${id}/`);
+		await c.db.batch([
+			c.db.prepare("DELETE FROM page_search WHERE page_id=?").bind(id),
+			c.db.prepare("DELETE FROM pages WHERE id=?").bind(id),
 		]);
-		if (!deleted.results.length) continue;
-		const keys = [...new Set(versions.results.flatMap((r) => (JSON.parse(r.files) as StoredFile[]).map((f) => f.key)))];
-		for (let i = 0; i < keys.length; i += 1000) await c.files.delete(keys.slice(i, i + 1000));
 	}
 }

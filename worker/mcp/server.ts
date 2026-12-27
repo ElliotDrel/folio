@@ -104,6 +104,13 @@ function buildServer(c: Ctx, actor: Actor) {
 			throw new HttpError(400, "Use a Folio ID or a URL from this Folio site.");
 		return match[1];
 	}
+	/** A /v3 link means version 3. Dropping it could share or read a different version. */
+	function pick(value: string, version?: number | "latest") {
+		const linked = /^https?:[^?#]*\/v([1-9]\d*)\/?(?:[?#]|$)/.exec(value)?.[1];
+		if (linked && version !== undefined && version !== Number(linked))
+			throw new HttpError(400, `The link is for version ${linked} but version is ${version}. Send only one of them.`);
+		return linked ? Number(linked) : version;
+	}
 	function input(a: z.output<typeof upload>): uploads.UploadLinkInput {
 		if ((a.page_id === undefined) !== (a.base_version === undefined))
 			throw new HttpError(400, "Supply both page_id and base_version to update, or omit both to create.");
@@ -147,7 +154,7 @@ function buildServer(c: Ctx, actor: Actor) {
 		"read",
 		async (a) => {
 			const p = await pages.getPage(c, id(a.page_id));
-			const v = p.versions.find((v) => v.n === (a.version ?? p.version));
+			const v = p.versions.find((v) => v.n === (pick(a.page_id, a.version) ?? p.version));
 			if (!v) throw new HttpError(404, "Version not found. Get the latest page first.");
 			const files = await Promise.all(
 				v.files.map(async (f) => ({ ...f, download_url: await uploads.downloadUrl(c, p.id, v.n, f.name) })),
@@ -173,7 +180,7 @@ function buildServer(c: Ctx, actor: Actor) {
 		}),
 		"read",
 		async (a) => {
-			const v = await pages.getVersion(c, id(a.page_id), a.version ?? "latest");
+			const v = await pages.getVersion(c, id(a.page_id), pick(a.page_id, a.version) ?? "latest");
 			if (!v) throw new HttpError(404, "Page or version not found.");
 			let text = v.markdown;
 			if (a.format === "html") {
@@ -221,7 +228,12 @@ function buildServer(c: Ctx, actor: Actor) {
 				await uploads.publishRemoteFile(
 					c,
 					actor,
-					{ downloadUrl: a.file.download_url, fileName: a.file.file_name, mimeType: a.file.mime_type },
+					{
+						downloadUrl: a.file.download_url,
+						fileId: a.file.file_id,
+						fileName: a.file.file_name,
+						mimeType: a.file.mime_type,
+					},
 					input(a),
 				),
 			),
@@ -327,7 +339,10 @@ function buildServer(c: Ctx, actor: Actor) {
 		options.extend(page),
 		"share",
 		async ({ page_id, ...opts }) => {
-			const s = await shares.createShare(c, actor, id(page_id), shareOptions(opts));
+			const s = await shares.createShare(c, actor, id(page_id), {
+				...shareOptions(opts),
+				version: pick(page_id, opts.version),
+			});
 			return result(`Public link: ${s.url}`, s);
 		},
 	);

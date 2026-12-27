@@ -34,6 +34,26 @@ export async function limited(c: Ctx, ...keys: string[]) {
 		.bind(keys[0], keys[1] ?? keys[0], Date.now())
 		.first());
 }
+/**
+ * Takes one attempt before the password is checked, so parallel guesses cannot share the last one.
+ * false when either limit is used up.
+ */
+export async function takeAttempt(c: Ctx, limits: [string, number][]) {
+	const now = Date.now();
+	const rows = await c.db.batch<{ count: number }>(
+		limits.map(([key]) =>
+			c.db
+				.prepare(`INSERT INTO failures(key,count,first_at) VALUES (?1,1,?2)
+ ON CONFLICT(key) DO UPDATE SET count=CASE WHEN first_at<=?3 THEN 1 ELSE count+1 END,
+ first_at=CASE WHEN first_at<=?3 THEN ?2 ELSE first_at END RETURNING count`)
+				.bind(key, now, now - windowMs),
+		),
+	);
+	return rows.every((r, i) => r.results[0].count <= limits[i][1]);
+}
+export async function clearAttempts(c: Ctx, key: string) {
+	await c.db.prepare("DELETE FROM failures WHERE key=?").bind(key).run();
+}
 export async function failed(c: Ctx, limits: [string, number][]) {
 	const now = Date.now();
 	await c.db.batch(

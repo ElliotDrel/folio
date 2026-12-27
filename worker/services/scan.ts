@@ -26,7 +26,8 @@ const rules: [ScanFinding["kind"], RegExp][] = [
 
 export function scanText(file: string, source: string): ScanFinding[] {
 	const found: ScanFinding[] = [];
-	if (/\.min\.(?:js|css)$/i.test(file)) return found;
+	// Bundled code is full of numbers and addresses, so only known key formats count there.
+	const minified = /\.min\.(?:js|css)$/i.test(file);
 	// Skip ordinary prose before allocating per-line matches.
 	const candidate =
 		/@|\d{3}|\+\d|\.ts\.net|fd7a:|10\.|[\\/](?:home|users)[\\/]|BEGIN |AKIA|ASIA|sk-|[sr]k_|gh[pousr]_|github_pat_|glpat-|xox[baprs]-|AIza|SG\.|npm_|ya29\.|eyJ|passw|secret|token|key/i;
@@ -35,10 +36,11 @@ export function scanText(file: string, source: string): ScanFinding[] {
 	for (const raw of source.split("\n")) {
 		line++;
 		if (!candidate.test(raw)) continue;
-		if (raw.length > 1500 && (/\.(?:m?js|css)$/i.test(file) || /^\s*<(?:script|style)\b/i.test(raw))) continue;
+		const keysOnly =
+			minified || (raw.length > 1500 && (/\.(?:m?js|css)$/i.test(file) || /<(?:script|style)\b/i.test(raw)));
 		const text = raw.replace(/data:[\w.+/-]*[;,][^\s"')<>]*|\bintegrity\s*=\s*(?:"[^"]*"|'[^']*')/gi, " ");
 		const secrets: [number, number][] = [];
-		for (const [kind, re] of rules) {
+		for (const [kind, re] of keysOnly ? rules.slice(0, 1) : rules) {
 			if (kind === "email" && !text.includes("@")) continue;
 			for (const hit of text.matchAll(re)) {
 				const value = hit[0];

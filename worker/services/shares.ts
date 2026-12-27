@@ -6,7 +6,7 @@ import { passwordHash } from "./access.ts";
 import { inspectVersion } from "./checks.ts";
 import { requirePermission } from "./connections.ts";
 import { broadcast } from "./live.ts";
-import { scanFiles } from "./scan.ts";
+import { scanFiles, scanText } from "./scan.ts";
 import { getSettings } from "./settings.ts";
 
 export class ShareBlockedError extends Error {
@@ -17,6 +17,7 @@ export class ShareBlockedError extends Error {
 
 interface Row {
 	id: string;
+	title: string;
 	page_id: string;
 	version: number;
 	name: string;
@@ -85,10 +86,10 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 	const patch = parsed.data;
 	const target = patch.version ?? old?.version ?? "latest";
 	const version = await c.db
-		.prepare(`SELECT n,files FROM versions JOIN pages ON pages.id=page_id
+		.prepare(`SELECT n,files,title FROM versions JOIN pages ON pages.id=page_id
  WHERE page_id=? AND deleted_at IS NULL AND n=coalesce(?,latest)`)
 		.bind(pageId, target === "latest" ? null : target)
-		.first<{ n: number; files: string }>();
+		.first<{ n: number; files: string; title: string }>();
 	if (!version) throw new HttpError(404, "Check the page and version or recover it from the trash.");
 	const defaults = await getSettings(c);
 	const on = patch.on ?? old?.off_at == null;
@@ -101,8 +102,10 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 					? Date.now() + defaults.shareExpiresDays * 86400000
 					: null;
 	const moved = version.n !== old?.version;
-	if (moved) {
-		const findings = await scanFiles(c, JSON.parse(version.files));
+	// Naming a version also refreshes the title. Other changes keep the one visitors already see.
+	const title = patch.version || !old ? version.title : old.title;
+	if (moved || title !== old?.title) {
+		const findings = [...scanText("title", title), ...(await scanFiles(c, JSON.parse(version.files)))];
 		if (findings.length && !patch.acceptFindings) throw new ShareBlockedError(findings);
 	}
 	const hash =
@@ -118,6 +121,7 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 		throw new HttpError(400, "Set a future expiry or use null for no expiry.");
 	const values = [
 		version.n,
+		title,
 		patch.name ?? old?.name ?? "",
 		Number(google),
 		expiry,
@@ -128,12 +132,12 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 	// Compare the revision so a stale edit cannot undo a concurrent revocation.
 	const stmt = old
 		? c.db
-				.prepare(`UPDATE shares SET version=?,name=?,google=?,expires_at=?,off_at=?,password_hash=?,updated_at=?
+				.prepare(`UPDATE shares SET version=?,title=?,name=?,google=?,expires_at=?,off_at=?,password_hash=?,updated_at=?
  WHERE id=? AND updated_at=? RETURNING *`)
 				.bind(...values, old.id, old.updated_at)
 		: c.db
-				.prepare(`INSERT INTO shares(version,name,google,expires_at,off_at,password_hash,updated_at,id,page_id,created_by,created_at)
- VALUES(?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
+				.prepare(`INSERT INTO shares(version,title,name,google,expires_at,off_at,password_hash,updated_at,id,page_id,created_by,created_at)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?) RETURNING *`)
 				.bind(...values, newID(8).slice(0, 12), pageId, actor.name, now);
 	const row = await stmt.first<Row>();
 	if (!row) throw new HttpError(409, "The link changed. Reload before editing.");
@@ -144,14 +148,13 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 }
 
 interface PublicRow extends Row {
-	title: string;
 	deleted_at: number | null;
 	entry: string;
 	markdown: string;
 }
 export async function resolveShare(c: Ctx, id: string) {
 	const row = await c.db
-		.prepare(`SELECT s.*,p.title,p.deleted_at,v.entry,v.markdown FROM shares s
+		.prepare(`SELECT s.*,p.deleted_at,v.entry,v.markdown FROM shares s
  JOIN pages p ON p.id=s.page_id JOIN versions v ON v.page_id=p.id AND v.n=s.version WHERE s.id=?`)
 		.bind(id)
 		.first<PublicRow>();

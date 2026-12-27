@@ -20,7 +20,13 @@ export default defineConfig(({ mode }) => {
 				htmlHandling: "none",
 				notFoundHandling: "none",
 				// The Worker sees every request except hashed build files and the page bridge.
-				runWorkerFirst: ["/*", "!/assets/*", "!/_folio/*"],
+				// Vite serves its own files in development.
+				runWorkerFirst: [
+					"/*",
+					"!/assets/*",
+					"!/_folio/*",
+					...(production ? [] : ["!/@*", "!/src/*", "!/node_modules/*", "!/shared/*"]),
+				],
 			},
 			// Workers Logs would record share and view tokens in full request URLs.
 			observability: { enabled: false },

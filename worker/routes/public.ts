@@ -1,7 +1,16 @@
 import type { Ctx } from "../ctx.ts";
 import { b64url, dec, escapeHTML, randomBytes, readBody } from "../lib/util.ts";
 import type { Route } from "../router.ts";
-import { failed, grantFor, limited, sign, validGrant, verifyPassword } from "../services/access.ts";
+import {
+	clearAttempts,
+	failed,
+	grantFor,
+	limited,
+	sign,
+	takeAttempt,
+	validGrant,
+	verifyPassword,
+} from "../services/access.ts";
 import { inspectVersion } from "../services/checks.ts";
 import { encodePath } from "../services/content.ts";
 import { resolveShare, visibleShares } from "../services/shares.ts";
@@ -45,7 +54,6 @@ async function share(c: Ctx, id: string, action: "page" | "md" | "view" | "previ
 			file = await c.files.get(key);
 		}
 		headers.set("Content-Type", "image/png");
-		headers.set("Cache-Control", "private, max-age=30, must-revalidate");
 		return respond(200, file?.body ?? (await c.env.ASSETS.fetch(`${c.publicUrl}/_folio/preview.png`)).body);
 	}
 	let base = `s/${id}`;
@@ -54,22 +62,20 @@ async function share(c: Ctx, id: string, action: "page" | "md" | "view" | "previ
 		const unlock = (status: number, error: string | null) =>
 			respond(status, renderSharePage({ kind: "unlock", shareId: id, nonce, error }));
 		if (action === "page" && c.req.method === "POST") {
-			const ipKey = `unlock:${address}`;
-			const linkKey = `link:${id}`;
-			if (await limited(c, ipKey, linkKey)) return unlock(429, "Too many attempts. Try again in 15 minutes.");
+			const mine = `unlock:${address}`;
+			const attempts: [string, number][] = [
+				[mine, 5],
+				[`link:${id}`, 100],
+			];
+			if (!(await takeAttempt(c, attempts))) return unlock(429, "Too many attempts. Try again in 15 minutes.");
 			let password = "";
 			try {
 				password = new URLSearchParams(dec.decode(await readBody(c.req, 8192))).get("password") ?? "";
 			} catch {
 				/* Count oversized forms as failures. */
 			}
-			if (!(await verifyPassword(password, row.password_hash))) {
-				await failed(c, [
-					[ipKey, 5],
-					[linkKey, 20],
-				]);
-				return unlock(401, "Wrong password.");
-			}
+			if (!(await verifyPassword(password, row.password_hash))) return unlock(401, "Wrong password.");
+			await clearAttempts(c, mine);
 			headers.set("Location", url);
 			headers.set(
 				"Set-Cookie",
