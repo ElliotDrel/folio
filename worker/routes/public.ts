@@ -2,15 +2,11 @@ import type { Ctx } from "../ctx.ts";
 import { b64url, dec, escapeHTML, randomBytes, readBody } from "../lib/util.ts";
 import type { Route } from "../router.ts";
 import { failed, grantFor, limited, sign, validGrant, verifyPassword } from "../services/access.ts";
+import { inspectVersion } from "../services/checks.ts";
 import { encodePath } from "../services/content.ts";
 import { resolveShare, visibleShares } from "../services/shares.ts";
 import { countView } from "../services/views.ts";
 import { renderSharePage } from "../share-page.ts";
-
-const fallback = Uint8Array.from(
-	atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="),
-	(ch) => ch.charCodeAt(0),
-);
 
 async function share(c: Ctx, id: string, action: "page" | "md" | "view" | "preview") {
 	const nonce = b64url(randomBytes(16));
@@ -38,10 +34,18 @@ async function share(c: Ctx, id: string, action: "page" | "md" | "view" | "previ
 	if (action === "preview") {
 		if (row.password_hash || (c.url.searchParams.has("v") && c.url.searchParams.get("v") !== String(row.version)))
 			return respond(404);
-		const file = await c.files.get(`previews/${row.page_id}/${row.version}.png`);
+		const key = `previews/${row.page_id}/${row.version}.png`;
+		let file = await c.files.get(key);
+		const attempts = `preview:${id}:${row.version}`;
+		// iMessage asks once, often before the image exists, so make it now. Capped to protect the daily browser quota.
+		if (!file && !(await limited(c, attempts))) {
+			await failed(c, [[attempts, 3]]);
+			await inspectVersion(c, row.page_id, row.version);
+			file = await c.files.get(key);
+		}
 		headers.set("Content-Type", "image/png");
 		headers.set("Cache-Control", "private, max-age=30, must-revalidate");
-		return respond(200, file?.body ?? fallback);
+		return respond(200, file?.body ?? (await c.env.ASSETS.fetch(`${c.publicUrl}/_folio/preview.png`)).body);
 	}
 	let base = `s/${id}`;
 	if (row.password_hash) {
@@ -85,7 +89,9 @@ async function share(c: Ctx, id: string, action: "page" | "md" | "view" | "previ
 		headers.set("Content-Type", "text/markdown; charset=utf-8");
 		return respond(200, `# ${row.title}\n${url}\n\n${row.markdown}`);
 	}
+	// Messages skips previews on large pages, so search engines get the opening of long ones.
 	const text = row.markdown
+		.slice(0, 60000)
 		.replace(/^#{1,6}\s+/gm, "")
 		.replace(/!?\[([^\]\n]{0,300})\]\([^)]{0,2048}\)/g, "$1")
 		.replace(/[*_`]+/g, "")

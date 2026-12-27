@@ -25,7 +25,7 @@ function headers(c: Ctx, pdf = false) {
 	const sandbox =
 		"sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads; ";
 	return new Headers({
-		"Content-Security-Policy": `${pdf ? "" : sandbox}default-src 'none'; base-uri 'none'; frame-ancestors ${c.publicUrl}; script-src 'unsafe-inline' ${sources}; style-src 'unsafe-inline' ${sources}; font-src data: ${sources}; img-src https: data: blob: ${c.contentUrl}; media-src https: data: blob: ${c.contentUrl}; connect-src ${sources}; form-action 'none'`,
+		"Content-Security-Policy": `${pdf ? "" : sandbox}default-src 'none'; base-uri 'none'; frame-ancestors ${c.publicUrl}; script-src 'unsafe-inline' 'unsafe-eval' blob: ${sources}; worker-src blob:; style-src 'unsafe-inline' ${sources}; font-src data: ${sources}; img-src https: data: blob: ${c.contentUrl}; media-src https: data: blob: ${c.contentUrl}; connect-src ${sources}; form-action 'none'`,
 		"Referrer-Policy": "no-referrer",
 		"X-Content-Type-Options": "nosniff",
 		"Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",

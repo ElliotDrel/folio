@@ -29,6 +29,7 @@ import {
 } from "../worker/services/uploads.ts";
 
 vi.mock("../worker/services/content.ts", () => ({ viewUrl: async () => "https://content.invalid/" }));
+vi.mock("../worker/services/checks.ts", () => ({ staticWarnings: async () => [], inspectVersion: async () => {} }));
 vi.mock("../worker/services/shares.ts", () => ({ listShares: async () => [] }));
 const contexts: ExecutionContext[] = [];
 function context(path = "/", init?: RequestInit) {

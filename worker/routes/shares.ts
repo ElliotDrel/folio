@@ -1,7 +1,6 @@
 import { OWNER } from "../ctx.ts";
 import { json, readJSON } from "../lib/util.ts";
 import type { Route } from "../router.ts";
-
 import { getSettings, updateSettings } from "../services/settings.ts";
 import { createShare, ShareBlockedError, updateShare } from "../services/shares.ts";
 

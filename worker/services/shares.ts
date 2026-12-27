@@ -24,7 +24,6 @@ interface Row {
 	expires_at: number | null;
 	off_at: number | null;
 	password_hash: string;
-
 	views: number;
 	visitors: number;
 	last_viewed_at: number | null;
@@ -43,7 +42,6 @@ function info(c: Ctx, s: Row): ShareInfo {
 		google: !!s.google && !s.password_hash,
 		expiresAt: s.expires_at,
 		hasPassword: !!s.password_hash,
-
 		views: s.views,
 		visitors: s.visitors,
 		lastViewedAt: s.last_viewed_at,
@@ -65,7 +63,6 @@ const schema = z
 		google: z.boolean(),
 		expiresAt: z.int().nullable(),
 		password: z.string().min(1).max(512).nullable(),
-
 		on: z.boolean(),
 		acceptFindings: z.boolean(),
 	})
@@ -126,7 +123,6 @@ async function save(c: Ctx, actor: Actor, pageId: string, input: ShareInput, old
 		expiry,
 		on ? null : (old?.off_at ?? now),
 		hash,
-
 		Math.max(now, (old?.updated_at ?? 0) + 1),
 	];
 	// Compare the revision so a stale edit cannot undo a concurrent revocation.

@@ -15,10 +15,18 @@ import { createShare, listShares, ShareBlockedError, updateShare } from "../work
 vi.mock("../worker/services/auth.ts", () => ({ hasSession: vi.fn(async () => false) }));
 
 const page = "aaaaaaaaaa";
+const png = Uint8Array.from(
+	atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="),
+	(ch) => ch.charCodeAt(0),
+);
 const browser = vi.fn(async (_action: string, _options: unknown) => new Response(null, { status: 429 }));
 function context(path = "/", init: RequestInit = {}) {
 	const c = newCtx(new Request(new URL(path, env.PUBLIC_URL), init), env, createExecutionContext());
-	c.env = { ...c.env, BROWSER: { quickAction: browser } as unknown as BrowserRun };
+	c.env = {
+		...c.env,
+		BROWSER: { quickAction: browser } as unknown as BrowserRun,
+		ASSETS: { fetch: async () => new Response(png) } as unknown as Fetcher,
+	};
 	return c;
 }
 const app = async (path: string, init: RequestInit = {}) => {
@@ -273,6 +281,11 @@ it("uses a fallback until a shared preview exists, then reuses the stored captur
 	await inspectVersion(c, page, 2);
 	expect(await (await app(path)).bytes()).toEqual(mockPng);
 	expect((await app(share.url + "/preview.png?v=1")).status).toBe(404);
+	await env.FILES.delete(`previews/${page}/2.png`);
+	browser.mockClear();
+	for (let i = 0; i < 5; i++) await app(path);
+	expect(browser.mock.calls.length).toBeLessThanOrEqual(3);
+	await env.FILES.put(`previews/${page}/2.png`, mockPng);
 	browser.mockClear();
 	await inspectVersion(c, page, 2);
 	expect(browser).not.toHaveBeenCalled();
