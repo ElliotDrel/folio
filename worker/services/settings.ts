@@ -2,7 +2,7 @@
 import type { Settings } from "../../shared/types.ts";
 import type { Ctx } from "../ctx.ts";
 
-export const DEFAULT_SETTINGS: Settings = { shareGoogle: true, shareExpiresDays: null, shareAlert: true };
+export const DEFAULT_SETTINGS: Settings = { shareGoogle: true, shareExpiresDays: null };
 
 export async function getSettings(_c: Ctx): Promise<Settings> {
 	throw new Error("not built yet");
