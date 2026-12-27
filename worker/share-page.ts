@@ -35,7 +35,7 @@ export interface GonePageData {
 
 const SITE = "https://elliotdrel.com";
 
-// Links, labels and values below come from elliotdrel.com: Navigation.tsx and globals.css.
+// Links and labels come from elliotdrel.com (Navigation.tsx). The colors match src/styles.css, which explains them.
 const NAV = [
 	["/about", "About"],
 	["/tools/e-stack", "estack"],
@@ -49,8 +49,9 @@ const NAV = [
 const CSS = `
 @font-face{font-family:Bricolage;src:url(/_folio/fonts/bricolage-grotesque.woff2) format("woff2");font-weight:200 800;font-display:swap}
 @font-face{font-family:Albert;src:url(/_folio/fonts/albert-sans.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{--bg:oklch(.985 .005 80);--text:oklch(.15 .01 80);--text-2:oklch(.45 .01 80);--text-3:oklch(.54 .008 80);--accent:oklch(.57 .22 25);--border:oklch(.15 .01 80/.08);--border-strong:oklch(.15 .01 80/.15);
+:root{color-scheme:dark;--bg:oklch(.17 .008 70);--text:oklch(.95 .01 80);--text-2:oklch(.74 .012 80);--text-3:oklch(.65 .01 80);--accent:oklch(.67 .2 27);--error:oklch(.74 .16 27);--border:oklch(.95 .01 80/.1);--border-strong:oklch(.95 .01 80/.2);--selected:oklch(.42 .12 27);--page:var(--bg);
 --bar:calc(56px + env(safe-area-inset-top));--left:max(24px,env(safe-area-inset-left));--right:max(24px,env(safe-area-inset-right))}
+@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:oklch(.985 .005 80);--text:oklch(.15 .01 80);--text-2:oklch(.45 .01 80);--text-3:oklch(.54 .008 80);--accent:oklch(.57 .22 25);--error:oklch(.5 .22 25);--border:oklch(.15 .01 80/.08);--border-strong:oklch(.15 .01 80/.15);--selected:oklch(.89 .05 25);--page:#fff}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:400 1rem/1.6 Albert,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -58,6 +59,7 @@ a{color:inherit}
 button,input{font:inherit;color:inherit;border-radius:0}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+::selection{background:var(--selected);color:var(--text)}
 .skip{position:absolute;left:var(--left);top:-99px;z-index:2;background:var(--bg);padding:10px 16px}
 .skip:focus{top:calc(6px + env(safe-area-inset-top))}
 header{height:var(--bar);padding:env(safe-area-inset-top) var(--right) 0 var(--left);border-bottom:1px solid var(--border)}
@@ -87,7 +89,10 @@ nav[popover] a{justify-content:start}
 
 const PAGE_CSS = `
 .view{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
-iframe{display:block;width:100%;border:0;background:#fff;height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar) - env(safe-area-inset-bottom))}
+iframe{display:block;width:100%;border:0;background:var(--page);height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar) - env(safe-area-inset-bottom))}
+/* Safari shows an empty frame in white, so in dark mode it waits for the page, for 3 seconds at most. */
+@media(prefers-color-scheme:dark){iframe{animation:wait 0s 3s backwards}}
+@keyframes wait{from{opacity:0}}
 footer{border-top:1px solid var(--border-strong);padding:8px var(--right) calc(8px + env(safe-area-inset-bottom)) var(--left)}
 details,.meta{max-width:1152px;margin:auto}
 summary{padding:10px 0;font-size:.875rem;color:var(--text-2);cursor:pointer}
@@ -104,8 +109,8 @@ h1{max-width:14ch;margin:0;font:800 clamp(2.5rem,8vw,5.5rem)/.95 Bricolage,syste
 main p{max-width:46ch;margin:24px 0 16px;color:var(--text-2);font-size:1.125rem}
 form{max-width:400px;margin-top:40px}
 label{display:block;margin-bottom:8px;font-weight:500}
-input{width:100%;height:48px;padding:0 14px;border:1px solid var(--text);background:#fff;font-size:1rem}
-form .err{margin:8px 0 0;color:oklch(.5 .22 25);font-size:1rem}
+input{width:100%;height:48px;padding:0 14px;border:1px solid var(--text);background:var(--page);font-size:1rem}
+form .err{margin:8px 0 0;color:var(--error);font-size:1rem}
 .go{display:inline-flex;align-items:center;min-height:48px;margin-top:16px;padding:0 24px;border:1px solid var(--text);background:none;font-weight:500;text-decoration:none}
 .go:hover{background:var(--text);color:var(--bg)}
 `;
@@ -116,9 +121,13 @@ const $=s=>document.querySelector(s),base=location.pathname.replace(/\\/+$/,""),
 let seen;
 const watch=()=>{clearTimeout(seen);if(document.visibilityState==="visible")seen=setTimeout(()=>{document.removeEventListener("visibilitychange",watch);fetch(base+"/view",{method:"POST",keepalive:true}).catch(()=>{})},2000)};
 document.addEventListener("visibilitychange",watch);watch();
+const show=()=>{frame.style.animation="none"};
+frame.addEventListener("load",show);
 addEventListener("message",e=>{
 const d=e.data;
-if(e.source!==frame.contentWindow||!d||d.folio!=="copy"||typeof d.text!=="string"||d.text.length>1e5)return;
+if(e.source!==frame.contentWindow||!d)return;
+if(d.folio==="ready")show();
+if(d.folio!=="copy"||typeof d.text!=="string"||d.text.length>1e5)return;
 if(!navigator.userActivation?.isActive)return;
 navigator.clipboard?.writeText(d.text).catch(()=>{});
 });
@@ -148,12 +157,12 @@ function layout(o: { head: string; css: string; nonce: string; action?: string; 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="/_folio/favicon.svg">
-<meta name="theme-color" content="#fcfaf7">
+<meta name="theme-color" content="#120f0c" media="(prefers-color-scheme:dark)"><meta name="theme-color" content="#fcfaf6" media="(prefers-color-scheme:light)">
 ${o.head}
 <link rel="preload" href="/_folio/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/_folio/fonts/albert-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style nonce="${nonce}">${CSS}${o.css}</style>
-<noscript><style nonce="${nonce}">.btn{display:none}</style></noscript>
+<noscript><style nonce="${nonce}">.btn{display:none}iframe{animation:none}</style></noscript>
 </head>
 <body>
 <header><div class="row">

@@ -275,7 +275,7 @@ function Pinned({ title, src }: { title: string; src: string }) {
 			sandbox={SANDBOX}
 			allow="clipboard-write"
 			referrerPolicy="no-referrer"
-			className={`min-h-0 w-full flex-1 border-0 ${loaded ? "bg-white" : "bg-bg-surface"}`}
+			className={`min-h-0 w-full flex-1 border-0 ${loaded ? "bg-page" : "bg-bg-surface dark:opacity-0"}`}
 			onLoad={() => setLoaded(true)}
 		/>
 	);

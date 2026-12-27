@@ -17,27 +17,61 @@
 	font-display: swap;
 }
 
-/* Tokens copied from elliotdrel.com (src/app/globals.css). Keep the two in step. */
+/*
+ * Follows the device: dark, unless it asks for light. The light values are copied from elliotdrel.com
+ * (src/app/globals.css), so keep the two in step. worker/share-page.ts repeats both sets.
+ * Text is at least 4.5:1 on --bg and --bg-surface, and --control is at least 3:1. Measure before changing one.
+ */
 :root {
-	--bg: oklch(0.985 0.005 80);
-	--bg-surface: oklch(0.97 0.005 80);
-	--text-primary: oklch(0.15 0.01 80);
-	--text-secondary: oklch(0.45 0.01 80);
-	/* Lightness here is set by WCAG AA against --bg and --bg-surface. Do not lighten. */
-	--text-tertiary: oklch(0.54 0.008 80);
-	--accent: oklch(0.57 0.22 25);
-	--accent-hover: oklch(0.5 0.22 25);
-	--accent-light: oklch(0.57 0.22 25 / 0.08);
-	--border: oklch(0.15 0.01 80 / 0.08);
-	--border-strong: oklch(0.15 0.01 80 / 0.15);
+	--bg: oklch(0.17 0.008 70);
+	--bg-surface: oklch(0.21 0.009 70);
+	--text-primary: oklch(0.95 0.01 80);
+	--text-secondary: oklch(0.74 0.012 80);
+	--text-tertiary: oklch(0.65 0.01 80);
+	--accent: oklch(0.67 0.2 27);
+	/* Also the accent for small text, so it moves away from the background in both modes. */
+	--accent-hover: oklch(0.74 0.16 27);
+	--accent-light: oklch(0.67 0.2 27 / 0.16);
+	--border: oklch(0.95 0.01 80 / 0.1);
+	--border-strong: oklch(0.95 0.01 80 / 0.2);
 
 	/* Folio only: added text in Compare. The site has no "good" color. */
-	--added: oklch(0.42 0.1 150);
-	--added-light: oklch(0.6 0.14 150 / 0.14);
+	--added: oklch(0.8 0.12 150);
+	--added-light: oklch(0.7 0.14 150 / 0.18);
 	/* Edges of inputs and switches need 3:1 to be seen. */
-	--control: oklch(0.6 0.008 80);
+	--control: oklch(0.53 0.012 80);
+	--selected: oklch(0.42 0.12 27);
+	--backdrop: oklch(0.08 0.005 70 / 0.7);
+	/*
+	 * Behind a published page. Browsers put white under a page that has no dark mode of its own, so this
+	 * only shows under pages that do. The frame must keep the color-scheme set here for that to work.
+	 */
+	--page: var(--bg);
 
-	color-scheme: light;
+	color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+	:root {
+		--bg: oklch(0.985 0.005 80);
+		--bg-surface: oklch(0.97 0.005 80);
+		--text-primary: oklch(0.15 0.01 80);
+		--text-secondary: oklch(0.45 0.01 80);
+		--text-tertiary: oklch(0.54 0.008 80);
+		--accent: oklch(0.57 0.22 25);
+		--accent-hover: oklch(0.5 0.22 25);
+		--accent-light: oklch(0.57 0.22 25 / 0.08);
+		--border: oklch(0.15 0.01 80 / 0.08);
+		--border-strong: oklch(0.15 0.01 80 / 0.15);
+		--added: oklch(0.42 0.1 150);
+		--added-light: oklch(0.6 0.14 150 / 0.14);
+		--control: oklch(0.6 0.008 80);
+		--selected: oklch(0.89 0.05 25);
+		--backdrop: oklch(0.15 0.01 80 / 0.45);
+		--page: #fff;
+
+		color-scheme: light;
+	}
 }
 
 @theme inline {
@@ -54,6 +88,7 @@
 	--color-added: var(--added);
 	--color-added-light: var(--added-light);
 	--color-control: var(--control);
+	--color-page: var(--page);
 	--font-display: "Bricolage Grotesque", system-ui, sans-serif;
 	--font-body: "Albert Sans", system-ui, sans-serif;
 }
@@ -102,7 +137,8 @@
 	}
 
 	::selection {
-		background: oklch(0.57 0.22 25 / 0.2);
+		background: var(--selected);
+		color: var(--text-primary);
 	}
 
 	summary {
@@ -312,7 +348,14 @@
 	}
 
 	.sheet::backdrop {
-		background: oklch(0.15 0.01 80 / 0.45);
+		background: var(--backdrop);
+	}
+
+	/* Dark on dark hides where the dialog ends. */
+	@media (prefers-color-scheme: dark) {
+		.sheet {
+			outline: 1px solid var(--border-strong);
+		}
 	}
 
 	@media (min-width: 640px) {

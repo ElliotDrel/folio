@@ -5,7 +5,7 @@ import { copyForPage } from "../lib/clipboard.ts";
 export const SANDBOX =
 	"allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads";
 
-/** Swap by now even if the new version never says it is ready. */
+/** Show a version by now even if it never says it is ready. */
 const SWAP_AFTER_MS = 3000;
 
 interface Frame {
@@ -35,7 +35,12 @@ export function PageFrame({
 	// First is on screen, second is loading underneath. The address is fixed when a frame is made:
 	// each refetch signs a new one, and changing it would reload the page.
 	const [frames, setFrames] = useState<Frame[]>([{ n, src }]);
+	// In dark mode a frame stays hidden until its page is there, because Safari shows an empty frame in white.
 	const [painted, setPainted] = useState(false);
+	useEffect(() => {
+		const t = setTimeout(() => setPainted(true), SWAP_AFTER_MS);
+		return () => clearTimeout(t);
+	}, []);
 	const elements = useRef(new Map<number, HTMLIFrameElement>());
 	/** Where each version is scrolled to, as its page last reported. */
 	const scrolls = useRef(new Map<number, number>());
@@ -98,7 +103,7 @@ export function PageFrame({
 	}, []);
 
 	return (
-		<div className="relative h-full min-h-0 bg-white">
+		<div className="relative h-full min-h-0 bg-page">
 			{!painted && (
 				<p role="status" className="absolute top-6 left-6 text-body-sm text-text-secondary">
 					Loading page
@@ -123,7 +128,7 @@ export function PageFrame({
 						referrerPolicy="no-referrer"
 						aria-hidden={!shown}
 						tabIndex={shown ? undefined : -1}
-						className={`absolute inset-0 h-full w-full border-0 ${shown ? "z-[1]" : "z-0"} ${painted ? "bg-white" : ""}`}
+						className={`absolute inset-0 h-full w-full border-0 ${shown ? "z-[1]" : "z-0"} ${painted ? "bg-page" : "dark:opacity-0"}`}
 						onLoad={() => {
 							if (shown) return setPainted(true);
 							matchScroll(f.n);
