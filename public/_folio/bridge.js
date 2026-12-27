@@ -143,10 +143,10 @@
 		host.style.cssText = "all:initial!important;display:block!important;height:80px!important";
 		const shadow = host.attachShadow({ mode: "closed" });
 		shadow.innerHTML = `<style>
-div{position:fixed;z-index:2147483647;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:4px 4px 4px 20px;background:oklch(.15 .01 80);color:#fff;outline:1px solid #fff3;font:500 15px/1.4 "Albert Sans",system-ui,sans-serif}
+div{position:fixed;z-index:2147483647;bottom:calc(12px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;align-items:center;gap:4px 20px;padding:4px 4px 4px 20px;background:oklch(.15 .01 80);color:#fff;outline:1px solid oklch(.6 .01 80);font:500 15px/1.4 "Albert Sans",system-ui,sans-serif}
 button{all:unset;box-sizing:border-box;min-height:44px;width:124px;text-align:center;cursor:pointer;background:oklch(.57 .22 25);font-weight:600}
 button:focus-visible{outline:2px solid;outline-offset:-5px}
-textarea{flex:1 1 100%;min-width:0;height:120px;margin:0 16px 12px 0;font-size:16px}
+textarea{flex:1 1 100%;min-width:0;height:120px;margin:0 16px 12px 0;font-size:16px;background:#fff;color:#000}
 [hidden]{display:none}@media print{div{display:none}}
 </style><div><span role="status"></span><button type="button">Copy reply</button><textarea readonly hidden aria-label="Your reply"></textarea></div>`;
 		const [status, button, box] = shadow.querySelector("div").children;

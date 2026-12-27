@@ -79,6 +79,14 @@ it("sandboxes the page without same-origin access", () => {
 	);
 });
 
+it("follows the device's color scheme and lets the page inside follow it too", () => {
+	const html = renderSharePage(page);
+	expect(html).toContain(":root{color-scheme:dark;");
+	expect(html).toContain("@media(prefers-color-scheme:light){:root{color-scheme:light;");
+	// A frame with its own color-scheme would decide what prefers-color-scheme says inside it.
+	expect(html).not.toMatch(/iframe\{[^}]*color-scheme/);
+});
+
 it("stays small", () => {
 	expect(new TextEncoder().encode(renderSharePage(page)).length).toBeLessThan(12_000);
 });
