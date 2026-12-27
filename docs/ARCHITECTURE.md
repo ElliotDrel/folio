@@ -36,6 +36,7 @@ Agents follow the owner's comments, and page scripts are not trusted. So a page 
 - Only a press on a button that Folio draws outside the frame files one. It sends exactly the text on screen, and all of an answer has to have been on screen first.
 - `src/lib/guard.ts` ignores a press until what the button stands for has been on screen, unchanged, for a moment.
 - The bridge sends answers to Folio only at `/p/...`, the owner's viewer. On shared pages, and without a parent, it draws its own bar with "Copy reply".
+- Homepage previews run with `sandbox="allow-scripts"` and are inert. The list never moves a card in the document, because moving a frame loads it again.
 
 Try all of it with `npx vite --mode mock` and `?mock`. The page "A page that misbehaves" sends hostile messages.
 

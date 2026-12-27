@@ -9,6 +9,7 @@ import { toast } from "../lib/toast.ts";
 import { Ago, Failed, Loading } from "../ui/bits.tsx";
 import { ConnectSteps } from "../ui/ConnectSteps.tsx";
 import { Icon } from "../ui/icons.tsx";
+import { Preview } from "../ui/Preview.tsx";
 import { PutBackDialog } from "../ui/PutBackDialog.tsx";
 import { TopBar } from "../ui/TopBar.tsx";
 
@@ -81,9 +82,16 @@ export default function Dashboard() {
 								{data.pages.length === 0 ? (
 									<NoPages query={answered ?? query} onClear={() => update({ q: "", tag: "" })} />
 								) : (
-									<ul className="border-t-2 border-text-primary">
+									<ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-6 pt-2">
+										{/* The key has all that decides the order. So a page that moves is made again, and React never
+										    has to move the others, which would load their previews again. */}
 										{data.pages.map((p) => (
-											<Row key={p.id} page={p} isNew={list.arrived.has(p.id)} onTag={(tag) => update({ tag })} />
+											<Card
+												key={`${p.id} ${p.version} ${p.pinned} ${p.updatedAt}`}
+												page={p}
+												isNew={list.arrived.has(p.id)}
+												onTag={(tag) => update({ tag })}
+											/>
 										))}
 									</ul>
 								)}
@@ -124,7 +132,7 @@ function usePages(query: ListQuery) {
 			setBusy(true);
 		}
 		try {
-			// Keep as many rows as were on screen, so a refresh never cuts the list short.
+			// Keep as many pages as were on screen, so a refresh never cuts the list short.
 			let list = await api.pages(query, ctl.signal);
 			for (let i = 1; i < loadedParts.current && list.nextCursor; i++) list = await append(list, ctl.signal);
 			if (running.current !== ctl) return;
@@ -320,7 +328,7 @@ function Filters({
 	);
 }
 
-function Row({ page: p, isNew, onTag }: { page: PageSummary; isNew: boolean; onTag: (tag: string) => void }) {
+function Card({ page: p, isNew, onTag }: { page: PageSummary; isNew: boolean; onTag: (tag: string) => void }) {
 	const [busy, setBusy] = useState(false);
 	const [asking, setAsking] = useState(false);
 	const trashed = p.deletedAt !== null;
@@ -337,30 +345,35 @@ function Row({ page: p, isNew, onTag }: { page: PageSummary; isNew: boolean; onT
 	};
 	return (
 		<li
-			className={`relative grid gap-x-8 gap-y-1 border-b border-border-strong py-4 md:grid-cols-[minmax(0,1fr)_150px_240px] md:py-5 ${
-				isNew ? "row-new" : ""
-			} has-[.row-link:hover]:bg-bg-surface`}
+			className={`relative flex flex-col border border-border-strong has-[.card-link:hover]:border-text-primary has-[.card-link:hover]:bg-bg-surface ${
+				isNew ? "card-new" : ""
+			}`}
 		>
-			<div className="min-w-0">
-				<h2 className="font-display text-lg leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] md:text-xl">
-					{/* The link covers the row. Buttons in the row sit above it. */}
-					<Link
-						to={`/${p.id}`}
-						className="row-link after:absolute after:inset-0 hover:text-accent-hover focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-accent"
-						onPointerEnter={() => void import("./Viewer.tsx")}
-					>
-						{p.title || "Untitled"}
-					</Link>
+			<div className="border-b border-border-strong">
+				<Preview src={p.viewUrl} version={p.version} />
+			</div>
+			<div className="flex flex-1 flex-col px-4 pt-3 pb-4">
+				<div className="flex items-start gap-2">
+					<h2 className="line-clamp-3 min-w-0 flex-1 font-display text-lg leading-snug font-semibold tracking-tight [overflow-wrap:anywhere]">
+						{/* The link covers the card. Buttons in the card sit above it. */}
+						<Link
+							to={`/${p.id}`}
+							className="card-link after:absolute after:inset-0 hover:text-accent-hover focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-accent"
+							onPointerEnter={() => void import("./Viewer.tsx")}
+						>
+							{p.title || "Untitled"}
+						</Link>
+					</h2>
 					{p.pinned && (
-						<span className="ml-2 inline-block align-[-2px] text-text-tertiary">
+						<span className="mt-1 text-text-tertiary">
 							<Icon name="pin" size={16} />
 							<span className="sr-only">Pinned</span>
 						</span>
 					)}
-				</h2>
+				</div>
 				{p.snippet && <Snippet text={p.snippet} />}
 				{p.tags.length > 0 && (
-					<div className="relative -my-2 flex w-fit flex-wrap gap-x-4">
+					<div className="relative -my-1.5 flex w-fit flex-wrap gap-x-4">
 						{p.tags.map((t) => (
 							<button
 								key={t}
@@ -374,27 +387,25 @@ function Row({ page: p, isNew, onTag }: { page: PageSummary; isNew: boolean; onT
 						))}
 					</div>
 				)}
-			</div>
-			<dl className="contents text-body-sm text-text-secondary">
-				<div className="flex flex-wrap gap-x-4 text-body-sm text-text-secondary md:block">
-					<dt className="sr-only">Changed</dt>
-					<dd>
-						<Ago at={trashed ? (p.deletedAt ?? p.updatedAt) : p.updatedAt} />
-					</dd>
-					<dt className="sr-only">By</dt>
-					<dd className="[overflow-wrap:anywhere]">{p.agent}</dd>
-				</div>
-				<div className="flex flex-wrap gap-x-4 text-body-sm text-text-secondary md:block">
-					{p.openComments > 0 && (
-						<>
-							<dt className="sr-only">Comments</dt>
-							<dd className="font-semibold text-accent-hover">
-								{plural(p.openComments, "open comment", "open comments")}
-							</dd>
-						</>
-					)}
+				<dl className="mt-1 text-body-sm text-text-secondary">
+					<div className="flex flex-wrap gap-x-4">
+						<dt className="sr-only">Changed</dt>
+						<dd>
+							<Ago at={trashed ? (p.deletedAt ?? p.updatedAt) : p.updatedAt} />
+						</dd>
+						<dt className="sr-only">By</dt>
+						<dd className="[overflow-wrap:anywhere]">{p.agent}</dd>
+						{p.openComments > 0 && (
+							<>
+								<dt className="sr-only">Comments</dt>
+								<dd className="font-semibold text-accent-hover">
+									{plural(p.openComments, "open comment", "open comments")}
+								</dd>
+							</>
+						)}
+					</div>
 					{(p.liveShares > 0 || p.views > 0) && (
-						<>
+						<div>
 							<dt className="sr-only">Sharing</dt>
 							<dd>
 								{trashed
@@ -407,30 +418,30 @@ function Row({ page: p, isNew, onTag }: { page: PageSummary; isNew: boolean; onT
 								, {plural(p.views, "view", "views")}
 								{p.views > 0 && ` from ${plural(p.visitors, "person", "people")}`}
 							</dd>
-						</>
+						</div>
 					)}
-					{trashed && (
-						<dd>
-							<button
-								type="button"
-								className="link relative"
-								disabled={busy}
-								onClick={() => (p.liveShares > 0 ? setAsking(true) : void putBack())}
-							>
-								Put back
-							</button>
-							{asking && <PutBackDialog links={p.liveShares} onYes={putBack} onClose={() => setAsking(false)} />}
-						</dd>
-					)}
-				</div>
-			</dl>
+				</dl>
+				{trashed && (
+					<div className="-mb-2">
+						<button
+							type="button"
+							className="link relative"
+							disabled={busy}
+							onClick={() => (p.liveShares > 0 ? setAsking(true) : void putBack())}
+						>
+							Put back
+						</button>
+						{asking && <PutBackDialog links={p.liveShares} onYes={putBack} onClose={() => setAsking(false)} />}
+					</div>
+				)}
+			</div>
 		</li>
 	);
 }
 
 function Snippet({ text }: { text: string }) {
 	return (
-		<p className="mt-1 max-w-[80ch] text-body-sm text-text-secondary [overflow-wrap:anywhere]">
+		<p className="mt-1 line-clamp-4 text-body-sm text-text-secondary [overflow-wrap:anywhere]">
 			{snippetParts(text).map((part, i) =>
 				i % 2 ? (
 					// biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed string never move.

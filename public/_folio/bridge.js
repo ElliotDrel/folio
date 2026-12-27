@@ -3,6 +3,15 @@
 	const doc = document;
 	const root = doc.documentElement;
 	const parent = window.parent === window ? null : window.parent;
+	// Small previews on the homepage stay at their top. Browsers let these calls scroll the page around
+	// the frame too, so an animated page would drag the whole homepage along.
+	if (parent && window.name === "folio-preview") {
+		const { focus } = HTMLElement.prototype;
+		Element.prototype.scrollIntoView = () => {};
+		HTMLElement.prototype.focus = function (options) {
+			focus.call(this, { ...options, preventScroll: true });
+		};
+	}
 	// In the owner's viewer, Folio shows the answers and files them as a comment. Visitors of a shared
 	// page cannot comment, so there, and in a page opened on its own, a bar in the page copies them.
 	const inViewer = parent !== null && location.pathname.startsWith("/p/");
