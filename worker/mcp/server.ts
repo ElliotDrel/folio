@@ -31,7 +31,13 @@ const page_id = z.string().describe("Folio page ID or full page URL. Use version
 const page = { page_id };
 const selected = { ...page, version: version.optional() };
 const metadata = { title: optional, tags: z.array(z.string()).optional() };
-const history = { message: optional, chat_title: optional, chat_url: optional };
+const history = {
+	message: optional.describe("What changed in this version, in a few words."),
+	chat_title: optional.describe(
+		"Always send this: a short name for this conversation, so the owner can find the chat behind the page. Write one if it has no title.",
+	),
+	chat_url: optional.describe("Link to this conversation. Only send it if you know the real address. Never guess."),
+};
 const upload = z.strictObject({
 	...metadata,
 	...history,
