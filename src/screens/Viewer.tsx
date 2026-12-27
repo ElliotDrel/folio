@@ -15,6 +15,7 @@ import { Icon } from "../ui/icons.tsx";
 import { NotFound } from "../ui/NotFound.tsx";
 import { PageFrame } from "../ui/PageFrame.tsx";
 import { Popover } from "../ui/Popover.tsx";
+import { PutBackDialog } from "../ui/PutBackDialog.tsx";
 import { TagsDialog } from "../ui/TagsDialog.tsx";
 
 const ShareDialog = lazy(() => import("../ui/ShareDialog.tsx"));
@@ -29,7 +30,7 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 	const [commentsOpen, setCommentsOpen] = useState(false);
 	const [focusSignal, setFocusSignal] = useState(0);
 	const [selection, setSelection] = useState({ text: "", n: 0 });
-	const [dialog, setDialog] = useState<"share" | "tags" | null>(null);
+	const [dialog, setDialog] = useState<"share" | "tags" | "put-back" | null>(null);
 	const [draft, setDraft] = useState<Draft>(() => readDraft(id));
 	useTitle(page?.title || "Page");
 	useViewportHeight();
@@ -40,15 +41,30 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 		if (e.type === "resync" || ("pageId" in e && e.pageId === id)) res.reload();
 	});
 
-	const latest = page?.version;
-	const lastLatest = useRef<number>(undefined);
+	// Which version "the latest" shows right now. It follows page.version, except that a new version
+	// waits while the reader has answers in the page that are not copied yet.
+	const [following, setFollowing] = useState<number | null>(null);
+	const [answers, setAnswers] = useState({ n: 0, pending: false });
+	const waiting = answers.pending && answers.n === following;
+	if (page && following !== page.version && !waiting) setFollowing(page.version);
+
+	const announced = useRef<number>(undefined);
 	useEffect(() => {
-		if (latest === undefined) return;
-		if (lastLatest.current !== undefined && latest > lastLatest.current && version === null) {
-			toast(`Updated to v${latest}`);
+		if (following === null) return;
+		if (announced.current !== undefined && following > announced.current && version === null) {
+			toast(`Updated to v${following}`);
 		}
-		lastLatest.current = latest;
-	}, [latest, version]);
+		announced.current = following;
+	}, [following, version]);
+
+	const onAnswers = useCallback(
+		(pending: boolean, n: number) => {
+			setAnswers({ n, pending });
+			// Answers started while a newer version was still loading underneath: go back to this one.
+			if (pending && version === null) setFollowing((shown) => (shown !== null && n < shown ? n : shown));
+		},
+		[version],
+	);
 
 	const onSelection = useCallback((text: string, n: number) => setSelection({ text, n }), []);
 	const setComments = (comments: CommentInfo[]) =>
@@ -66,8 +82,8 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 		}));
 
 	if (error instanceof ApiError && error.status === 404) return <NotFound />;
-	const shown = page?.versions.find((v) => v.n === (version ?? page.version));
-	if (page && !shown) return <NotFound>{`This page has no v${version}.`}</NotFound>;
+	const shown = page?.versions.find((v) => v.n === (version ?? following));
+	if (page && following !== null && !shown) return <NotFound>{`This page has no v${version}.`}</NotFound>;
 
 	const change = async (work: () => Promise<PageDetail>, done?: string) => {
 		try {
@@ -82,7 +98,7 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 	const restore = async (n: number) => {
 		try {
 			const next = await api.restoreVersion(id, n);
-			lastLatest.current = next.version;
+			announced.current = next.version;
 			set(next);
 			void navigate(`/${id}`);
 			toast(`Restored v${n} as v${next.version}`);
@@ -122,11 +138,14 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 		);
 	};
 	const quoteSelection = () => {
+		// The comment moves to the version the quote is from, or the quote might not be in it.
 		setDraft((d) => ({ ...d, quote: selection.text, version: selection.n }));
 		setSelection({ text: "", n: 0 });
 		setCommentsOpen(true);
 		setFocusSignal((n) => n + 1);
 	};
+
+	const putBack = () => change(() => api.recoverPage(id), "Page put back");
 
 	const trashed = page?.deletedAt != null;
 	return (
@@ -256,10 +275,17 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 				<Strip
 					text="This page is in the trash."
 					action="Put back"
-					onAction={() => void change(() => api.recoverPage(id), "Page put back")}
+					onAction={() => (page.liveShares > 0 ? setDialog("put-back") : void putBack())}
 				/>
 			)}
-			{!trashed && page && shown && shown.n < page.version && (
+			{!trashed && page && version === null && following !== null && following < page.version && (
+				<Strip
+					text={`v${page.version} is ready. Copy your answers first, or they are lost.`}
+					action={`Show v${page.version}`}
+					onAction={() => setAnswers({ n: following, pending: false })}
+				/>
+			)}
+			{!trashed && page && shown && version !== null && shown.n < page.version && (
 				<Strip
 					text={`You are looking at v${shown.n}. v${page.version} is available.`}
 					action={`Go to v${page.version}`}
@@ -272,7 +298,13 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 					{page && shown ? (
 						<>
 							<h1 className="sr-only">{page.title}</h1>
-							<PageFrame title={page.title || "Page"} n={shown.n} src={shown.viewUrl} onSelection={onSelection} />
+							<PageFrame
+								title={page.title || "Page"}
+								n={shown.n}
+								src={shown.viewUrl}
+								onSelection={onSelection}
+								onAnswers={onAnswers}
+							/>
 							{selection.text && (
 								<div className="absolute inset-x-0 bottom-0 z-10 flex justify-center p-4">
 									<button type="button" className="btn btn-primary max-w-full" onClick={quoteSelection}>
@@ -310,6 +342,9 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 				<Suspense fallback={null}>
 					<ShareDialog page={page} shown={shown.n} onShare={setShare} onClose={() => setDialog(null)} />
 				</Suspense>
+			)}
+			{page && dialog === "put-back" && (
+				<PutBackDialog links={page.liveShares} onYes={putBack} onClose={() => setDialog(null)} />
 			)}
 			{page && dialog === "tags" && <TagsDialog page={page} onPage={set} onClose={() => setDialog(null)} />}
 		</div>
@@ -398,7 +433,10 @@ function Versions({ page, shown, onPick }: { page: PageDetail; shown: number; on
 								{v.message || `Restored from v${v.restoredFrom}`}
 							</span>
 						)}
-						<span className="block text-body-sm text-text-secondary">{v.agent}</span>
+						<span className="block text-body-sm text-text-secondary [overflow-wrap:anywhere]">
+							{v.agent}
+							{v.chatTitle && !webUrl(v.chatUrl) && `, in the chat “${v.chatTitle}”`}
+						</span>
 					</Link>
 					<VersionExtras version={v} />
 				</li>

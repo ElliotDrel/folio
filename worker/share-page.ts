@@ -119,7 +119,7 @@ document.addEventListener("visibilitychange",watch);watch();
 addEventListener("message",e=>{
 const d=e.data;
 if(e.source!==frame.contentWindow||!d||d.folio!=="copy"||typeof d.text!=="string"||d.text.length>1e5)return;
-if(navigator.userActivation&&!navigator.userActivation.isActive)return;
+if(!navigator.userActivation?.isActive)return;
 navigator.clipboard?.writeText(d.text).catch(()=>{});
 });
 let text,timer;

@@ -14,6 +14,8 @@ export function readBridge(data: unknown): BridgeToParent | null {
 			return typeof m.y === "number" && Number.isFinite(m.y) ? { folio: "scroll", y: Math.max(0, m.y) } : null;
 		case "selection":
 			return typeof m.text === "string" ? { folio: "selection", text: m.text.trim().slice(0, MAX_QUOTE) } : null;
+		case "answers":
+			return typeof m.pending === "boolean" ? { folio: "answers", pending: m.pending } : null;
 		case "copy":
 			return typeof m.text === "string" && m.text && m.text.length <= MAX_COPY ? { folio: "copy", text: m.text } : null;
 		default:

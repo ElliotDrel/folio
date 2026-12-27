@@ -22,12 +22,15 @@ export function PageFrame({
 	n,
 	src,
 	onSelection,
+	onAnswers,
 }: {
 	title: string;
 	n: number;
 	src: string;
 	/** Empty text means nothing is selected. */
 	onSelection: (text: string, n: number) => void;
+	/** Whether the reader has answers in version `n` that are not copied yet. */
+	onAnswers: (pending: boolean, n: number) => void;
 }) {
 	// First is on screen, second is loading underneath. The address is fixed when a frame is made:
 	// each refetch signs a new one, and changing it would reload the page.
@@ -48,7 +51,9 @@ export function PageFrame({
 	useEffect(() => target(), [n]);
 
 	const swap = useEffectEvent((to: number) => {
-		setFrames((prev) => (prev[1]?.n === to ? [prev[1]] : prev));
+		if (frames[1]?.n !== to) return;
+		setFrames([frames[1]]);
+		onAnswers(false, to);
 		setPainted(true);
 	});
 	const matchScroll = (to: number) => {
@@ -77,8 +82,13 @@ export function PageFrame({
 			}
 			return;
 		}
-		if (m.folio === "ready") setPainted(true);
+		if (m.folio === "ready") {
+			// A page that reloaded itself has lost its answers.
+			onAnswers(false, fromN);
+			setPainted(true);
+		}
 		if (m.folio === "selection") onSelection(m.text, fromN);
+		if (m.folio === "answers") onAnswers(m.pending, fromN);
 		if (m.folio === "copy") void copyForPage(m.text);
 	});
 	useEffect(() => {

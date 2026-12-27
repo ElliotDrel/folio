@@ -57,6 +57,7 @@ const named: Seed[] = [
 		age: 3 * HOUR,
 		versions: 24,
 		tags: ["house", "money", "research"],
+		shares: [{ name: "Neighbour", version: 20, views: 4, visitors: 3 }],
 	},
 	{ id: "singleton1", title: "How the furnace works", age: 5 * HOUR, versions: 1, tags: ["house"] },
 	{
@@ -70,6 +71,18 @@ const named: Seed[] = [
 		],
 	},
 	{ id: "trashed001", title: "Old packing list", age: 50 * DAY, versions: 1, tags: ["travel"], trashed: true },
+	{
+		id: "trashed002",
+		title: "Party invitation",
+		age: 20 * DAY,
+		versions: 2,
+		tags: [],
+		trashed: true,
+		shares: [
+			{ version: 2, views: 30, visitors: 11 },
+			{ version: 1, views: 2, visitors: 1, state: "off" },
+		],
+	},
 	{
 		id: "unbroken01",
 		title: `https://example.com/${"averylongaddress".repeat(8)}`,
@@ -106,7 +119,8 @@ export function makeVersions(title: string, count: number, latestAt: number, sal
 			files: [{ name: "index.html", size: 18_000 + n * 300, type: "text/html" }],
 			message: n === 1 ? "" : messages[n % messages.length]!,
 			agent: AGENTS[(n + salt) % AGENTS.length]!,
-			chatTitle: n % 2 ? `Work on ${title}` : "",
+			// Agents often know the name of their chat but not its address.
+			chatTitle: n % 3 ? `Work on ${title}` : "",
 			chatUrl: n % 2 ? "https://claude.ai/chat/example" : "",
 			restoredFrom: null,
 			warnings:
@@ -217,6 +231,8 @@ ${paragraphs(title, n)
 	.map((p, i) => `<h${i ? 2 : 1}>${esc(p.head)}</h${i ? 2 : 1}><p>${esc(p.body)}</p>`)
 	.join("")}
 <button onclick="tell({folio:'copy',text:'Reply from version ${n}'})">Copy reply</button>
+<button onclick="tell({folio:'answers',pending:true})">Pick</button>
+<button onclick="tell({folio:'answers',pending:false})">Clear</button>
 <script>
 const tell=(m)=>parent.postMessage(m,"*");
 addEventListener("message",(e)=>{if(e.data&&e.data.folio==="restore-scroll")scrollTo(0,e.data.y)});

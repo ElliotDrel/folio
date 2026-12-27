@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { LiveEvent } from "../../shared/types.ts";
+import { Heartbeat, refetchDue } from "./heartbeat.ts";
 
 /** "resync" means events may have been missed, so refetch whatever is on screen. */
 export type FolioEvent = LiveEvent | { type: "resync" };
@@ -7,6 +8,7 @@ export type FolioEvent = LiveEvent | { type: "resync" };
 export interface LiveSocket {
 	onmessage: ((e: MessageEvent) => void) | null;
 	onclose: (() => void) | null;
+	send(data: string): void;
 	close(): void;
 }
 
@@ -20,8 +22,7 @@ export function setSocketFactory(fn: () => LiveSocket) {
 	openSocket = fn;
 }
 
-const POLL_MS = 60_000;
-const STALE_AFTER_MS = 5 * 60_000;
+const PING_MS = 30_000;
 
 const listeners = new Set<(e: FolioEvent) => void>();
 const statusListeners = new Set<() => void>();
@@ -30,12 +31,21 @@ let socket: LiveSocket | null = null;
 let running = false;
 let failures = 0;
 let everOpened = false;
-let hiddenAt = 0;
+let refetchedAt = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
-let pollTimer: ReturnType<typeof setInterval> | undefined;
+let pingTimer: ReturnType<typeof setInterval> | undefined;
+
+const heartbeat = new Heartbeat(
+	() => socket?.send("ping"),
+	() => {
+		drop();
+		failed();
+	},
+);
 
 /** Also used by this tab to tell its other parts about a change it just made. */
 export function emit(e: FolioEvent) {
+	if (e.type === "resync") refetchedAt = Date.now();
 	for (const fn of [...listeners]) fn(e);
 }
 
@@ -60,8 +70,11 @@ function connect() {
 		return failed();
 	}
 	socket = s;
+	heartbeat.expect();
 	s.onmessage = (m) => {
 		if (socket !== s || typeof m.data !== "string") return;
+		heartbeat.heard();
+		if (m.data === "pong") return;
 		let e: LiveEvent;
 		try {
 			e = JSON.parse(m.data) as LiveEvent;
@@ -80,6 +93,7 @@ function connect() {
 	s.onclose = () => {
 		if (socket !== s) return;
 		socket = null;
+		heartbeat.heard();
 		failed();
 	};
 }
@@ -95,16 +109,14 @@ function failed() {
 function drop() {
 	const s = socket;
 	socket = null;
+	heartbeat.heard();
 	s?.close();
 }
 
 function onVisible() {
-	if (document.visibilityState === "hidden") {
-		hiddenAt = Date.now();
-		return;
-	}
-	// A socket that slept for a long time can look open and be dead.
-	if (hiddenAt && Date.now() - hiddenAt > STALE_AFTER_MS) drop();
+	if (document.visibilityState === "hidden") return;
+	// A socket that slept can look open and be dead.
+	if (status === "open") heartbeat.beat();
 	connect();
 	emit({ type: "resync" });
 }
@@ -122,15 +134,19 @@ export function startLive() {
 	connect();
 	document.addEventListener("visibilitychange", onVisible);
 	window.addEventListener("online", onOnline);
-	pollTimer = setInterval(() => {
-		if (status !== "open" && document.visibilityState === "visible") emit({ type: "resync" });
-	}, POLL_MS);
+	refetchedAt = Date.now();
+	pingTimer = setInterval(() => {
+		if (document.visibilityState !== "visible") return;
+		const open = status === "open";
+		if (open) heartbeat.beat();
+		if (refetchDue(open, Date.now() - refetchedAt)) emit({ type: "resync" });
+	}, PING_MS);
 }
 
 export function stopLive() {
 	running = false;
 	clearTimeout(retryTimer);
-	clearInterval(pollTimer);
+	clearInterval(pingTimer);
 	document.removeEventListener("visibilitychange", onVisible);
 	window.removeEventListener("online", onOnline);
 	drop();

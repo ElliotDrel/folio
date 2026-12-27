@@ -16,6 +16,7 @@ export { LiveRoom } from "./services/live.ts";
 
 // Public routes come first: /s/{id}/md would otherwise match the owner's /{id}/{version}/md.
 const routes = [...publicRoutes, ...pageRoutes, ...shareRoutes, ...authRoutes];
+const ownerFile = /^\/[a-z2-7]{10}(?:\/v[1-9]\d*)?\/(?:raw|md)$/;
 const shell = /^\/(?:settings|login|setup|authorize|[a-z2-7]{10}(?:\/(?:compare|v[1-9]\d*))?)?$/;
 
 async function app(c: Ctx) {
@@ -24,7 +25,19 @@ async function app(c: Ctx) {
 	const match = matchRoute(routes, c.req.method, path);
 	if (match) {
 		const { route, params } = match;
-		if (route.guard === "session" && !(await hasSession(c))) return jsonError(401, "Sign in to Folio.");
+		if (route.guard === "session" && !(await hasSession(c))) {
+			// Someone who opens a page file in a browser signs in first. Programs still get the 401.
+			if (read && ownerFile.test(path) && c.req.headers.get("Accept")?.includes("text/html"))
+				return new Response(null, {
+					status: 302,
+					headers: {
+						Location: `/login?next=${encodeURIComponent(path + c.url.search)}`,
+						"Cache-Control": "no-store",
+						Vary: "Accept",
+					},
+				});
+			return jsonError(401, "Sign in to Folio.");
+		}
 		if (
 			(route.guard === "session" || path.startsWith("/api/auth/")) &&
 			(!read || path === "/api/live") &&

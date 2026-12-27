@@ -1,19 +1,32 @@
-import { type SubmitEvent, useEffect, useId, useRef, useState } from "react";
-import type { PageDetail, ScanFinding, ShareInfo, ShareInput } from "../../shared/types.ts";
+import { type SubmitEvent, useId, useState } from "react";
+import type { PageDetail, ScanFinding, Settings, ShareInfo, ShareInput } from "../../shared/types.ts";
 import { api, blockedFindings, messageOf } from "../lib/api.ts";
 import { copyText } from "../lib/clipboard.ts";
-import { ago, dateInputValue, daysFromNow, endOfDay, expiryText, plural } from "../lib/format.ts";
+import { ago, dateInputValue, daysFromNow, expiryText, plural } from "../lib/format.ts";
+import { describeHeldBack, describeLink, type ExpiryChoice, expiryOf, type HeldBack } from "../lib/share.ts";
 import { toast } from "../lib/toast.ts";
-import { FieldError, SwitchRow } from "./bits.tsx";
+import { useLoad } from "../lib/useLoad.ts";
+import { Failed, FieldError, Loading, SwitchRow } from "./bits.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { Icon } from "./icons.tsx";
 
 interface Blocked {
 	findings: ScanFinding[];
+	held: HeldBack;
 	go: () => Promise<void>;
 }
 /** Runs a share change. If the scan holds it back, the dialog shows why and can run it again. */
-type Attempt = (work: (accept: ShareInput) => Promise<ShareInfo>, done?: (s: ShareInfo) => void) => Promise<boolean>;
+interface NewLink {
+	name: string;
+	password: string;
+	google: boolean;
+	expiry: ExpiryChoice;
+}
+type Attempt = (
+	held: HeldBack,
+	work: (accept: ShareInput) => Promise<ShareInfo>,
+	done?: (s: ShareInfo) => void,
+) => Promise<boolean>;
 
 export default function ShareDialog({
 	page,
@@ -28,8 +41,13 @@ export default function ShareDialog({
 }) {
 	const [blocked, setBlocked] = useState<Blocked | null>(null);
 	const [busy, setBusy] = useState(false);
+	const defaults = useLoad<Settings>(api.settings);
+	/** null until the owner changes something, so the button follows the saved defaults. */
+	const [edited, setEdited] = useState<NewLink | null>(null);
+	const link = edited ?? (defaults.data && fromDefaults(defaults.data));
+	const expiresAt = link && expiryOf(link.expiry);
 
-	const attempt: Attempt = async (work, done) => {
+	const attempt: Attempt = async (held, work, done) => {
 		const run = async (accept: ShareInput) => {
 			const share = await work(accept);
 			onShare(share);
@@ -40,17 +58,31 @@ export default function ShareDialog({
 			return true;
 		} catch (e) {
 			const findings = blockedFindings(e);
-			if (findings) setBlocked({ findings, go: () => run({ acceptFindings: true }) });
+			if (findings) setBlocked({ findings, held, go: () => run({ acceptFindings: true }) });
 			else toast(messageOf(e));
 			return false;
 		}
 	};
 
-	const create = async () => {
+	const create = async (e: SubmitEvent) => {
+		e.preventDefault();
+		if (!link || expiresAt === undefined) return;
 		setBusy(true);
+		// Everything goes in one request, so a link meant to be private is never public first.
+		const input: ShareInput = {
+			version: shown,
+			name: link.name.trim(),
+			google: link.google && !link.password,
+			expiresAt,
+			...(link.password ? { password: link.password } : {}),
+		};
 		await attempt(
-			(accept) => api.createShare(page.id, { version: shown, ...accept }),
-			(s) => void copyText(s.url, "Link created and copied"),
+			{ version: shown },
+			(accept) => api.createShare(page.id, { ...input, ...accept }),
+			(s) => {
+				setEdited(null);
+				void copyText(s.url, "Link created and copied");
+			},
 		);
 		setBusy(false);
 	};
@@ -71,14 +103,28 @@ export default function ShareDialog({
 				A link shows one version to anyone who has it. {first ? "This one" : "A new one"} will show v{shown}
 				{shown === page.version ? ", even after the page changes" : ", the version on your screen"}.
 			</p>
-			<button
-				type="button"
-				className={`btn mt-4 w-full sm:w-auto ${first ? "btn-primary" : ""}`}
-				disabled={busy}
-				onClick={() => void create()}
-			>
-				{busy ? "Checking the page" : `${first ? "Create link" : "Create another link"} to v${shown}`}
-			</button>
+			{link ? (
+				<form className="mt-4" onSubmit={create}>
+					<button
+						type="submit"
+						className={`btn w-full sm:w-auto ${first ? "btn-primary" : ""}`}
+						disabled={busy || expiresAt === undefined}
+					>
+						{busy ? "Checking the page" : `${first ? "Create link" : "Create another link"} to v${shown}`}
+					</button>
+					<p aria-live="polite" className="mt-2 text-body-sm font-medium">
+						{describeLink({ ...link, password: link.password !== "" })}
+					</p>
+					<details className="group">
+						<OptionsSummary>Change this first</OptionsSummary>
+						<NewLinkFields link={link} onChange={setEdited} />
+					</details>
+				</form>
+			) : defaults.error ? (
+				<Failed error={defaults.error} onRetry={defaults.reload} />
+			) : (
+				<Loading />
+			)}
 			{!first && (
 				<ul className="mt-6 divide-y divide-border-strong border-t border-border-strong">
 					{shares.map((s) => (
@@ -87,6 +133,134 @@ export default function ShareDialog({
 				</ul>
 			)}
 		</Dialog>
+	);
+}
+
+function fromDefaults(s: Settings): NewLink {
+	return {
+		name: "",
+		password: "",
+		google: s.shareGoogle,
+		expiry: {
+			choice: s.shareExpiresDays === null ? "never" : String(s.shareExpiresDays),
+			date: dateInputValue(daysFromNow(14)),
+		},
+	};
+}
+
+function OptionsSummary({ children }: { children: string }) {
+	return (
+		<summary className="tap-target gap-1 text-body-sm text-text-secondary hover:text-text-primary">
+			{children}
+			<span className="transition-transform group-open:rotate-180">
+				<Icon name="down" size={14} />
+			</span>
+		</summary>
+	);
+}
+
+function NewLinkFields({ link, onChange }: { link: NewLink; onChange: (l: NewLink) => void }) {
+	const id = useId();
+	return (
+		<div className="space-y-3">
+			<div>
+				<label htmlFor={`${id}-password`} className="mb-1 block text-body-sm font-medium">
+					Password
+				</label>
+				<input
+					id={`${id}-password`}
+					{...passwordInput}
+					placeholder="None"
+					value={link.password}
+					onChange={(e) => onChange({ ...link, password: e.target.value })}
+				/>
+			</div>
+			<SwitchRow
+				label="Show on Google"
+				hint={link.password ? "Links with a password stay off Google." : undefined}
+				checked={link.google && !link.password}
+				disabled={link.password !== ""}
+				onChange={(google) => onChange({ ...link, google })}
+			/>
+			<ExpiryFields label="Expires" value={link.expiry} onChange={(expiry) => onChange({ ...link, expiry })} />
+			<div>
+				<label htmlFor={`${id}-name`} className="mb-1 block text-body-sm font-medium">
+					Name, only you see it
+				</label>
+				<input
+					id={`${id}-name`}
+					className="field"
+					maxLength={100}
+					placeholder="Who is this link for?"
+					value={link.name}
+					onChange={(e) => onChange({ ...link, name: e.target.value })}
+				/>
+			</div>
+		</div>
+	);
+}
+
+/** Shown as typed, because the owner is choosing it to pass on to someone. */
+const passwordInput = {
+	type: "text",
+	autoComplete: "off",
+	autoCapitalize: "none",
+	spellCheck: false,
+	maxLength: 512,
+	className: "field",
+} as const;
+
+/** Picks an expiry and saves nothing. `current` is the option for what a link has now. */
+function ExpiryFields({
+	label,
+	value,
+	onChange,
+	current,
+	disabled,
+}: {
+	label: string;
+	value: ExpiryChoice;
+	onChange: (v: ExpiryChoice) => void;
+	current?: string;
+	disabled?: boolean;
+}) {
+	const id = useId();
+	const days = ["1", "7", "30"];
+	// A default saved some other way, such as 45 days.
+	if (/^\d+$/.test(value.choice) && !days.includes(value.choice)) days.push(value.choice);
+	return (
+		<div>
+			<label htmlFor={id} className="mb-1 block text-body-sm font-medium">
+				{label}
+			</label>
+			<select
+				id={id}
+				className="field"
+				disabled={disabled}
+				value={value.choice}
+				onChange={(e) => onChange({ ...value, choice: e.target.value })}
+			>
+				{current && <option value="current">{current}</option>}
+				<option value="never">Never</option>
+				{days.map((d) => (
+					<option key={d} value={d}>
+						{plural(Number(d), "day", "days")} from now
+					</option>
+				))}
+				<option value="pick">Pick a date</option>
+			</select>
+			{value.choice === "pick" && (
+				<input
+					type="date"
+					aria-label="Last day this link works"
+					className="field mt-2"
+					min={dateInputValue(Date.now())}
+					value={value.date}
+					disabled={disabled}
+					onChange={(e) => onChange({ ...value, date: e.target.value })}
+				/>
+			)}
+		</div>
 	);
 }
 
@@ -102,12 +276,10 @@ function Findings({ blocked, onDone }: { blocked: Blocked; onDone: () => void })
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const { findings } = blocked;
+	const say = describeHeldBack(blocked.held, findings.length);
 	return (
 		<>
-			<p className="text-body-sm">
-				The link is not public yet. This version contains {plural(findings.length, "thing", "things")} you may want to
-				keep private.
-			</p>
+			<p className="text-body-sm">{say.text}</p>
 			<ul className="mt-4 divide-y divide-border border-y border-border-strong">
 				{findings.map((f, i) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: a fixed list, where one line can repeat the same finding.
@@ -117,7 +289,7 @@ function Findings({ blocked, onDone }: { blocked: Blocked; onDone: () => void })
 								{KIND[f.kind] ?? "Private detail"}
 							</strong>
 							<span className="text-text-secondary [overflow-wrap:anywhere]">
-								{f.file}, line {f.line}
+								{f.file === "title" ? "In the title" : `${f.file}, line ${f.line}`}
 							</span>
 						</span>
 						<code className="mt-0.5 block font-mono text-[0.8125rem] [overflow-wrap:anywhere]">{f.preview}</code>
@@ -127,7 +299,7 @@ function Findings({ blocked, onDone }: { blocked: Blocked; onDone: () => void })
 			{error && <FieldError>{error}</FieldError>}
 			<div className="mt-6 flex flex-col gap-3 sm:flex-row">
 				<button type="button" className="btn btn-primary" onClick={onDone}>
-					Keep it private
+					{say.keep}
 				</button>
 				<button
 					type="button"
@@ -145,7 +317,7 @@ function Findings({ blocked, onDone }: { blocked: Blocked; onDone: () => void })
 						}
 					}}
 				>
-					Make it public anyway
+					{say.go}
 				</button>
 			</div>
 		</>
@@ -167,11 +339,14 @@ function Share({
 }) {
 	const [busy, setBusy] = useState(false);
 	const live = s.state === "live";
-	const change = async (patch: ShareInput, said?: string) => {
+	// A link that is off can also be past its expiry. Both need a new one to work again.
+	const ended = s.state === "expired" || (!live && s.expiresAt !== null && s.expiresAt <= Date.now());
+	const change = async (patch: ShareInput, said?: string | ((now: ShareInfo) => string)) => {
 		setBusy(true);
 		const ok = await attempt(
+			{ version: typeof patch.version === "number" ? patch.version : s.version, link: s },
 			(accept) => api.updateShare(s.id, { ...patch, ...accept }),
-			() => said && toast(said),
+			(now) => said && toast(typeof said === "string" ? said : said(now)),
 		);
 		setBusy(false);
 		return ok;
@@ -209,12 +384,12 @@ function Share({
 						type="button"
 						className="link"
 						disabled={busy}
-						onClick={() => void change({ version: "latest" }, `This link now shows v${latest}`)}
+						onClick={() => void change({ version: latest }, (now) => `This link now shows v${now.version}`)}
 					>
 						Move to v{latest}
 					</button>
 				)}
-				{s.state !== "expired" && (
+				{!ended && (
 					<button
 						type="button"
 						className="link"
@@ -225,16 +400,19 @@ function Share({
 					</button>
 				)}
 			</div>
-			<details className="group" open={s.state === "expired"}>
-				<summary className="tap-target gap-1 text-body-sm text-text-secondary hover:text-text-primary">
-					Link options
-					<span className="transition-transform group-open:rotate-180">
-						<Icon name="down" size={14} />
-					</span>
-				</summary>
+			<details className="group" open={ended}>
+				<OptionsSummary>Link options</OptionsSummary>
 				<div className="space-y-3 pb-2">
 					<NameField share={s} onSave={(name) => change({ name }, "Name saved")} />
-					<ExpiryField share={s} disabled={busy} onSave={(expiresAt) => change({ expiresAt }, "Expiry saved")} />
+					<ExpiryField
+						key={s.expiresAt}
+						share={s}
+						ended={ended}
+						disabled={busy}
+						onSave={(expiresAt) =>
+							ended ? change({ expiresAt, on: true }, "Link turned back on") : change({ expiresAt }, "Expiry saved")
+						}
+					/>
 					<PasswordField
 						share={s}
 						disabled={busy}
@@ -291,67 +469,39 @@ function NameField({ share, onSave }: { share: ShareInfo; onSave: Save<string> }
 
 function ExpiryField({
 	share,
+	ended,
 	disabled,
 	onSave,
 }: {
 	share: ShareInfo;
+	ended: boolean;
 	disabled: boolean;
 	onSave: Save<number | null>;
 }) {
-	const id = useId();
-	const [picking, setPicking] = useState(false);
-	const picker = useRef<HTMLInputElement>(null);
-	useEffect(() => {
-		if (picking) picker.current?.focus();
-	}, [picking]);
-	const now = share.expiresAt === null ? "never" : "current";
-	const expired = share.state === "expired";
-	const pick = async (e: SubmitEvent) => {
-		e.preventDefault();
-		const at = endOfDay(picker.current?.value ?? "");
-		if (at && (await onSave(at))) setPicking(false);
-	};
+	const saved = share.expiresAt === null ? "never" : ended ? "7" : "current";
+	const [value, setValue] = useState<ExpiryChoice>({ choice: saved, date: dateInputValue(daysFromNow(14)) });
+	const changed = ended || value.choice !== saved;
+	const at = expiryOf(value);
 	return (
-		<div>
-			<label htmlFor={id} className="mb-1 block text-body-sm font-medium">
-				{expired ? "Choose a new expiry to bring this link back" : "Expires"}
-			</label>
-			<select
-				id={id}
-				className="field"
+		<form
+			onSubmit={(e) => {
+				e.preventDefault();
+				if (at !== undefined) void onSave(at);
+			}}
+		>
+			<ExpiryFields
+				label={ended ? "New expiry" : "Expires"}
+				value={value}
+				onChange={setValue}
+				current={share.expiresAt !== null && !ended ? expiryText(share.expiresAt) : undefined}
 				disabled={disabled}
-				value={picking ? "pick" : now}
-				onChange={(e) => {
-					const v = e.target.value;
-					setPicking(v === "pick");
-					if (v === "never") void onSave(null);
-					else if (/^\d+$/.test(v)) void onSave(daysFromNow(Number(v)));
-				}}
-			>
-				{share.expiresAt !== null && <option value="current">{expiryText(share.expiresAt)}</option>}
-				<option value="never">Never</option>
-				<option value="1">1 day from now</option>
-				<option value="7">7 days from now</option>
-				<option value="30">30 days from now</option>
-				<option value="pick">Pick a date</option>
-			</select>
-			{picking && (
-				<form className="mt-2 flex gap-3" onSubmit={pick}>
-					<input
-						ref={picker}
-						type="date"
-						aria-label="Last day this link works"
-						className="field"
-						required
-						min={dateInputValue(Date.now())}
-						defaultValue={dateInputValue(daysFromNow(14))}
-					/>
-					<button type="submit" className="btn btn-primary flex-none" disabled={disabled}>
-						Save
-					</button>
-				</form>
+			/>
+			{changed && (
+				<button type="submit" className="btn btn-primary mt-2" disabled={disabled || at === undefined}>
+					{ended ? "Turn back on" : "Save expiry"}
+				</button>
 			)}
-		</div>
+		</form>
 	);
 }
 
@@ -378,12 +528,7 @@ function PasswordField({
 			<div className="flex gap-3">
 				<input
 					id={id}
-					// Shown as typed, because the owner is choosing it to pass on to someone.
-					type="text"
-					autoComplete="off"
-					autoCapitalize="none"
-					spellCheck={false}
-					className="field"
+					{...passwordInput}
 					placeholder={share.hasPassword ? "New password" : "None"}
 					value={text}
 					onChange={(e) => setText(e.target.value)}

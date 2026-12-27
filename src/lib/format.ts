@@ -77,10 +77,22 @@ export function safeNext(next: string | null): string {
 	try {
 		const url = new URL(next, "https://folio.invalid");
 		if (url.origin !== "https://folio.invalid" || /^\/(login|setup)\/?$/.test(url.pathname)) return "/";
+		// "/.//other.site" comes out as "//other.site", which a browser reads as another site.
+		if (url.pathname.startsWith("//")) return "/";
 		return url.pathname + url.search + url.hash;
 	} catch {
 		return "/";
 	}
+}
+
+/**
+ * The full address when a path must load from the server instead of the app: consent needs its exact
+ * query, and raw files are not part of the app. null when the app can show it.
+ */
+export function fullLoad(path: string, origin: string): string | null {
+	if (!/^\/(authorize|[^/?#]+(\/v\d+)?\/(raw|md))([?#]|$)/.test(path)) return null;
+	const url = new URL(path, origin);
+	return url.origin === origin ? url.href : null;
 }
 
 /** Links that came from an agent: only ordinary web links are clickable. */

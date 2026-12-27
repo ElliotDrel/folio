@@ -3,7 +3,15 @@ import { createExecutionContext } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, expect, it, vi } from "vitest";
 import { type Actor, newCtx, OWNER } from "../worker/ctx.ts";
-import { getVersion, purgeTrash, recoverPage, trashPage, updatePage } from "../worker/services/pages.ts";
+import {
+	getPage,
+	getVersion,
+	listPages,
+	purgeTrash,
+	recoverPage,
+	trashPage,
+	updatePage,
+} from "../worker/services/pages.ts";
 import { createShare, resolveShare, updateShare } from "../worker/services/shares.ts";
 import { createUploadLink, publishRemoteFile, receiveUpload } from "../worker/services/uploads.ts";
 
@@ -84,4 +92,19 @@ it("retries a purge after storage fails and never recovers a page that is being 
 	await purgeTrash(context());
 	expect((await env.FILES.list({ prefix: `files/${id}/` })).objects).toEqual([]);
 	expect((await env.FILES.list({ prefix: `previews/${id}/` })).objects).toEqual([]);
+});
+
+it("says how many links a page in the trash would bring back, but never lists it as shared", async () => {
+	const { id } = await upload("<title>Party</title><p>x</p>");
+	await createShare(context(), OWNER, id, {});
+	const off = await createShare(context(), OWNER, id, {});
+	await updateShare(context(), OWNER, off.id, { on: false });
+	await trashPage(context(), OWNER, id);
+	const find = async (filter: "shared" | "trash") =>
+		(await listPages(context(), { filter })).pages.find((p) => p.id === id);
+	expect(await find("trash")).toMatchObject({ liveShares: 1 });
+	expect(await getPage(context(), id)).toMatchObject({ liveShares: 1 });
+	expect(await find("shared")).toBeUndefined();
+	await recoverPage(context(), OWNER, id);
+	expect(await find("shared")).toMatchObject({ liveShares: 1 });
 });

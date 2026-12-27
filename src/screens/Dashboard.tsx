@@ -9,6 +9,7 @@ import { toast } from "../lib/toast.ts";
 import { Ago, Failed, Loading } from "../ui/bits.tsx";
 import { ConnectSteps } from "../ui/ConnectSteps.tsx";
 import { Icon } from "../ui/icons.tsx";
+import { PutBackDialog } from "../ui/PutBackDialog.tsx";
 import { TopBar } from "../ui/TopBar.tsx";
 
 const FILTERS = [
@@ -43,7 +44,10 @@ export default function Dashboard() {
 	};
 
 	const { data, error, busy } = list;
-	const firstRun = data && data.pages.length === 0 && !query.q && !query.tag && query.filter === "all";
+	// Judge an empty list by the query it answers. The address may already be one step ahead.
+	const answered = list.query;
+	const firstRun =
+		data && answered && data.pages.length === 0 && !answered.q && !answered.tag && answered.filter === "all";
 
 	return (
 		<>
@@ -75,17 +79,11 @@ export default function Dashboard() {
 									</p>
 								)}
 								{data.pages.length === 0 ? (
-									<NoPages query={query} onClear={() => update({ q: "", tag: "" })} />
+									<NoPages query={answered ?? query} onClear={() => update({ q: "", tag: "" })} />
 								) : (
 									<ul className="border-t-2 border-text-primary">
 										{data.pages.map((p) => (
-											<Row
-												key={p.id}
-												page={p}
-												isNew={list.arrived.has(p.id)}
-												query={query}
-												onTag={(tag) => update({ tag })}
-											/>
+											<Row key={p.id} page={p} isNew={list.arrived.has(p.id)} onTag={(tag) => update({ tag })} />
 										))}
 									</ul>
 								)}
@@ -105,7 +103,8 @@ export default function Dashboard() {
 
 /** The list for one query, kept fresh by live events. */
 function usePages(query: ListQuery) {
-	const [data, setData] = useState<PageList | null>(null);
+	const [loaded, setLoaded] = useState<{ list: PageList; query: ListQuery } | null>(null);
+	const data = loaded?.list ?? null;
 	const [error, setError] = useState<unknown>(null);
 	const [busy, setBusy] = useState(true);
 	const [arrived, setArrived] = useState<ReadonlySet<string>>(new Set());
@@ -132,7 +131,7 @@ function usePages(query: ListQuery) {
 			const ids = new Set(list.pages.map((p) => p.id));
 			setArrived(same ? new Set([...ids].filter((id) => !shown.current.ids.has(id))) : new Set());
 			shown.current = { key, ids };
-			setData(list);
+			setLoaded({ list, query });
 			setError(null);
 		} catch (e) {
 			if (running.current !== ctl || isAbort(e)) return;
@@ -157,7 +156,7 @@ function usePages(query: ListQuery) {
 			if (running.current !== ctl) return;
 			loadedParts.current++;
 			for (const p of list.pages) shown.current.ids.add(p.id);
-			setData(list);
+			setLoaded({ list, query });
 		} finally {
 			if (running.current === ctl) running.current = null;
 		}
@@ -177,7 +176,7 @@ function usePages(query: ListQuery) {
 		timer.current = setTimeout(() => setTick((t) => t + 1), 250);
 	});
 
-	return { data, error, busy, arrived, more, reload: () => setTick((t) => t + 1) };
+	return { data, query: loaded?.query, error, busy, arrived, more, reload: () => setTick((t) => t + 1) };
 }
 
 function Search({ value, onChange }: { value: string; onChange: (q: string) => void }) {
@@ -321,19 +320,10 @@ function Filters({
 	);
 }
 
-function Row({
-	page: p,
-	query,
-	isNew,
-	onTag,
-}: {
-	page: PageSummary;
-	query: ListQuery;
-	isNew: boolean;
-	onTag: (tag: string) => void;
-}) {
+function Row({ page: p, isNew, onTag }: { page: PageSummary; isNew: boolean; onTag: (tag: string) => void }) {
 	const [busy, setBusy] = useState(false);
-	const trashed = query.filter === "trash";
+	const [asking, setAsking] = useState(false);
+	const trashed = p.deletedAt !== null;
 	const putBack = async () => {
 		setBusy(true);
 		try {
@@ -407,16 +397,29 @@ function Row({
 						<>
 							<dt className="sr-only">Sharing</dt>
 							<dd>
-								{p.liveShares > 0 ? "Shared" : "No longer shared"}, {plural(p.views, "view", "views")}
+								{trashed
+									? p.liveShares > 0
+										? `${plural(p.liveShares, "link", "links")} paused`
+										: "Not shared"
+									: p.liveShares > 0
+										? "Shared"
+										: "No longer shared"}
+								, {plural(p.views, "view", "views")}
 								{p.views > 0 && ` from ${plural(p.visitors, "person", "people")}`}
 							</dd>
 						</>
 					)}
 					{trashed && (
 						<dd>
-							<button type="button" className="link relative" disabled={busy} onClick={() => void putBack()}>
+							<button
+								type="button"
+								className="link relative"
+								disabled={busy}
+								onClick={() => (p.liveShares > 0 ? setAsking(true) : void putBack())}
+							>
 								Put back
 							</button>
+							{asking && <PutBackDialog links={p.liveShares} onYes={putBack} onClose={() => setAsking(false)} />}
 						</dd>
 					)}
 				</div>

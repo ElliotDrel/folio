@@ -102,3 +102,16 @@ it("signs in, takes an upload, updates it, shares one version and stops the link
 	expect((await request(frame.replace("/1/", "/2/"))).status).toBe(404);
 	expect(await (await request("/sitemap.xml")).text()).not.toContain(share.url);
 });
+
+it("sends a signed-out browser to sign in for a page file, and gives programs a 401", async () => {
+	const html = { headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" } };
+	for (const path of ["/abcdefghij/raw", "/abcdefghij/md", "/abcdefghij/v3/raw?a=1&b=2"]) {
+		const res = await request(path, html);
+		expect(res.status, path).toBe(302);
+		expect(res.headers.get("Location"), path).toBe(`/login?next=${encodeURIComponent(path)}`);
+		expect((await request(path)).status, path).toBe(401);
+		expect((await request(path, { headers: { Accept: "*/*" } })).status, path).toBe(401);
+	}
+	expect((await request("/api/pages", html)).status).toBe(401);
+	expect((await request("/api/pages/abcdefghij", html)).status).toBe(401);
+});
