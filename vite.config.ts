@@ -5,5 +5,5 @@ import { defineConfig } from "vite";
 
 export default defineConfig({
 	plugins: [react(), tailwindcss(), cloudflare()],
-	server: { port: 5173, strictPort: true, allowedHosts: [".localhost"] },
+	server: { port: Number(process.env.PORT ?? 5173), strictPort: true, allowedHosts: [".localhost"] },
 });
