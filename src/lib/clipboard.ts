@@ -32,3 +32,16 @@ async function retry(value: string, done: string) {
 		toast("Copying is blocked in this browser. Check its clipboard permission for Folio.");
 	}
 }
+
+/**
+ * A page asked to copy. The page also tries on its own and shows the text if that fails, so stay
+ * quiet when this browser refuses here.
+ */
+export async function copyForPage(text: string) {
+	try {
+		await navigator.clipboard.writeText(text);
+		toast("Copied");
+	} catch {
+		// The page tells the reader.
+	}
+}

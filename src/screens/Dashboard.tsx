@@ -69,6 +69,11 @@ export default function Dashboard() {
 						{data ? (
 							<div aria-busy={busy} className={busy ? "opacity-60 transition-opacity delay-200" : ""}>
 								{error !== null && <Failed error={error} onRetry={list.reload} />}
+								{query.filter === "trash" && data.pages.length > 0 && (
+									<p className="pb-3 text-body-sm text-text-secondary">
+										Pages are deleted for good after 30 days in the trash.
+									</p>
+								)}
 								{data.pages.length === 0 ? (
 									<NoPages query={query} onClear={() => update({ q: "", tag: "" })} />
 								) : (
@@ -231,7 +236,7 @@ function Search({ value, onChange }: { value: string; onChange: (q: string) => v
 					aria-label="Search titles and content"
 					aria-keyshortcuts="/"
 					placeholder="Find a page"
-					className="text-search w-full bg-transparent pr-12 caret-accent outline-none placeholder:text-text-tertiary focus-visible:placeholder:text-text-tertiary/60"
+					className="text-search w-full bg-transparent pr-12 caret-accent outline-none placeholder:text-text-tertiary"
 					value={text}
 					onChange={(e) => {
 						const q = e.target.value;
@@ -342,7 +347,7 @@ function Row({
 	};
 	return (
 		<li
-			className={`relative grid gap-x-8 gap-y-1 border-b border-border-strong py-4 md:grid-cols-[minmax(0,1fr)_160px_200px] md:py-5 ${
+			className={`relative grid gap-x-8 gap-y-1 border-b border-border-strong py-4 md:grid-cols-[minmax(0,1fr)_150px_240px] md:py-5 ${
 				isNew ? "row-new" : ""
 			} has-[.row-link:hover]:bg-bg-surface`}
 		>

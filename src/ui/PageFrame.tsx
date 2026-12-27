@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { readBridge, sendToPage } from "../lib/bridge.ts";
-import { copyText } from "../lib/clipboard.ts";
+import { copyForPage } from "../lib/clipboard.ts";
 
 export const SANDBOX =
 	"allow-scripts allow-popups allow-popups-to-escape-sandbox allow-forms allow-modals allow-downloads";
@@ -11,10 +11,6 @@ const SWAP_AFTER_MS = 3000;
 interface Frame {
 	n: number;
 	src: string;
-}
-interface Known {
-	el: HTMLIFrameElement;
-	y: number;
 }
 
 /**
@@ -37,11 +33,14 @@ export function PageFrame({
 	// each refetch signs a new one, and changing it would reload the page.
 	const [frames, setFrames] = useState<Frame[]>([{ n, src }]);
 	const [painted, setPainted] = useState(false);
-	const known = useRef(new Map<number, Known>());
+	const elements = useRef(new Map<number, HTMLIFrameElement>());
+	/** Where each version is scrolled to, as its page last reported. */
+	const scrolls = useRef(new Map<number, number>());
 	const current = frames[0]!;
 	const pending = frames[1];
 
 	const target = useEffectEvent(() => {
+		if (n !== current.n) scrolls.current.delete(n);
 		setFrames(([shown]) => (shown!.n === n ? [shown!] : [shown!, { n, src }]));
 		onSelection("", n);
 	});
@@ -53,8 +52,8 @@ export function PageFrame({
 		setPainted(true);
 	});
 	const matchScroll = (to: number) => {
-		const y = known.current.get(current.n)?.y ?? 0;
-		if (y > 0) sendToPage(known.current.get(to)?.el, { folio: "restore-scroll", y });
+		const y = scrolls.current.get(current.n) ?? 0;
+		if (y > 0) sendToPage(elements.current.get(to), { folio: "restore-scroll", y });
 	};
 
 	const pendingN = pending?.n;
@@ -65,22 +64,22 @@ export function PageFrame({
 	}, [pendingN]);
 
 	const onMessage = useEffectEvent((e: MessageEvent) => {
-		const from = [...known.current].find(([, k]) => k.el.contentWindow === e.source);
+		const from = [...elements.current].find(([, el]) => el.contentWindow === e.source);
 		const m = from && readBridge(e.data);
 		if (!from || !m) return;
-		const [fromN, frame] = from;
-		if (m.folio === "scroll") frame.y = m.y;
+		const [fromN] = from;
+		if (m.folio === "scroll") scrolls.current.set(fromN, m.y);
 		if (fromN === pendingN) {
 			// Give the page a moment to draw at its new scroll position before showing it.
 			if (m.folio === "ready") {
 				matchScroll(fromN);
-				setTimeout(() => swap(fromN), 120);
+				setTimeout(() => swap(fromN), 220);
 			}
 			return;
 		}
 		if (m.folio === "ready") setPainted(true);
 		if (m.folio === "selection") onSelection(m.text, fromN);
-		if (m.folio === "copy" && document.hasFocus()) void copyText(m.text);
+		if (m.folio === "copy") void copyForPage(m.text);
 	});
 	useEffect(() => {
 		const listener = (e: MessageEvent) => onMessage(e);
@@ -102,14 +101,15 @@ export function PageFrame({
 						key={f.n}
 						ref={(el) => {
 							if (!el) return;
-							known.current.set(f.n, { el, y: 0 });
+							elements.current.set(f.n, el);
 							return () => {
-								known.current.delete(f.n);
+								elements.current.delete(f.n);
 							};
 						}}
 						title={title}
 						src={f.src}
 						sandbox={SANDBOX}
+						allow="clipboard-write"
 						referrerPolicy="no-referrer"
 						aria-hidden={!shown}
 						tabIndex={shown ? undefined : -1}

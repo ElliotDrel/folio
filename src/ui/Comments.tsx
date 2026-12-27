@@ -128,7 +128,7 @@ function Thread({ comment: c, ...props }: Props & { comment: CommentInfo }) {
 				<p className="mt-2 text-body-sm font-medium">
 					{c.resolvedVersion ? (
 						<>
-							Fixed in{" "}
+							{c.resolvedBy === "You" ? "Resolved" : "Fixed"} in{" "}
 							<Link to={`/${pageId}/v${c.resolvedVersion}`} className="tap-target -my-3 underline underline-offset-4">
 								v{c.resolvedVersion}
 							</Link>
@@ -136,7 +136,7 @@ function Thread({ comment: c, ...props }: Props & { comment: CommentInfo }) {
 					) : (
 						"Resolved"
 					)}
-					{c.resolvedBy && ` by ${c.resolvedBy}`}
+					{c.resolvedBy && ` by ${c.resolvedBy === "You" ? "you" : c.resolvedBy}`}
 				</p>
 			)}
 			{text === undefined ? (

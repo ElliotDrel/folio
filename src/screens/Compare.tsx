@@ -56,7 +56,7 @@ export default function Compare({ id }: { id: string; version: number | null }) 
 					</h1>
 				</div>
 				<div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 pb-3 md:px-5">
-					<div className="flex min-w-0 flex-1 items-center gap-3 sm:flex-none">
+					<div className="flex min-w-0 basis-full items-center gap-3 sm:basis-auto">
 						<Pick label="Older version" page={page} value={from.n} onPick={(n) => set({ from: String(n) })} />
 						<span className="text-body-sm text-text-secondary">to</span>
 						<Pick label="Newer version" page={page} value={to.n} onPick={(n) => set({ to: String(n) })} />
@@ -152,6 +152,20 @@ function TextDiffOf({ id, from, to }: { id: string; from: number; to: number }) 
 
 const prose = "whitespace-pre-wrap [overflow-wrap:anywhere] text-[0.9375rem] leading-[1.7]";
 
+/** Shows Markdown headings as headings. Everything else stays exactly as written. */
+function Prose({ text }: { text: string }) {
+	return text.split(/^(#{1,6} .*)$/m).map((part, i) =>
+		i % 2 ? (
+			// biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text never move.
+			<strong key={i} className="font-display text-[1.0625rem] font-semibold">
+				{part.replace(/^#+ /, "")}
+			</strong>
+		) : (
+			part
+		),
+	);
+}
+
 function DiffBlock({ block }: { block: Block }) {
 	const [open, setOpen] = useState(false);
 	if (block.type === "change") {
@@ -161,21 +175,21 @@ function DiffBlock({ block }: { block: Block }) {
 					// biome-ignore-start lint/suspicious/noArrayIndexKey: the pieces of one change never move.
 					if (p.kind === "added") {
 						return (
-							<ins key={i} className="bg-added-light text-added no-underline">
+							<ins key={i} className="mx-px bg-added-light text-added no-underline">
 								<span className="sr-only">added: </span>
-								{p.text}
+								<Prose text={p.text} />
 							</ins>
 						);
 					}
 					if (p.kind === "removed") {
 						return (
-							<del key={i} className="bg-accent-light text-accent-hover">
+							<del key={i} className="mx-px bg-accent-light text-accent-hover">
 								<span className="sr-only">removed: </span>
-								{p.text}
+								<Prose text={p.text} />
 							</del>
 						);
 					}
-					return <span key={i}>{p.text}</span>;
+					return <Prose key={i} text={p.text} />;
 					// biome-ignore-end lint/suspicious/noArrayIndexKey: the pieces of one change never move.
 				})}
 			</div>
@@ -183,10 +197,10 @@ function DiffBlock({ block }: { block: Block }) {
 	}
 	return (
 		<div className={`border-l-2 border-transparent pl-4 text-text-secondary ${prose}`}>
-			{block.before}
+			<Prose text={block.before} />
 			{block.hiddenLines > 0 &&
 				(open ? (
-					block.hidden
+					<Prose text={block.hidden} />
 				) : (
 					<button
 						type="button"
@@ -196,7 +210,7 @@ function DiffBlock({ block }: { block: Block }) {
 						Show {plural(block.hiddenLines, "unchanged line", "unchanged lines")}
 					</button>
 				))}
-			{block.after}
+			<Prose text={block.after} />
 		</div>
 	);
 }
@@ -259,6 +273,7 @@ function Pinned({ title, src }: { title: string; src: string }) {
 			title={title}
 			src={url}
 			sandbox={SANDBOX}
+			allow="clipboard-write"
 			referrerPolicy="no-referrer"
 			className={`min-h-0 w-full flex-1 border-0 ${loaded ? "bg-white" : "bg-bg-surface"}`}
 			onLoad={() => setLoaded(true)}
