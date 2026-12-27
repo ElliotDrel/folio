@@ -69,7 +69,6 @@ CREATE TABLE shares (
 	expires_at INTEGER,                   -- null: never
 	off_at INTEGER,
 	password_hash TEXT NOT NULL DEFAULT '',
-	alert INTEGER NOT NULL DEFAULT 1,
 	views INTEGER NOT NULL DEFAULT 0,
 	visitors INTEGER NOT NULL DEFAULT 0,
 	last_viewed_at INTEGER,
@@ -113,17 +112,6 @@ CREATE TABLE connections (
 	last_used_at INTEGER,
 	revoked_at INTEGER
 );
-
-CREATE TABLE activity (
-	id TEXT PRIMARY KEY,
-	kind TEXT NOT NULL,                   -- 'share.opened'
-	page_id TEXT NOT NULL,
-	share_id TEXT,
-	detail TEXT NOT NULL DEFAULT '',
-	created_at INTEGER NOT NULL,
-	seen_at INTEGER
-);
-CREATE INDEX activity_unseen ON activity (seen_at, created_at DESC);
 
 CREATE TABLE passkeys (
 	id TEXT PRIMARY KEY,

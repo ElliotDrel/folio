@@ -57,7 +57,6 @@ export interface ShareInfo {
 	/** null: never expires. */
 	expiresAt: number | null;
 	hasPassword: boolean;
-	alert: boolean;
 	views: number;
 	/** Approximate unique people. */
 	visitors: number;
@@ -126,7 +125,6 @@ export interface ShareInput {
 	expiresAt?: number | null;
 	/** null removes the password. */
 	password?: string | null;
-	alert?: boolean;
 	/** false turns the link off, true turns it back on. */
 	on?: boolean;
 	/** Required when the scan found something. */
@@ -143,7 +141,6 @@ export interface Settings {
 	shareGoogle: boolean;
 	/** Days until new links expire. null: never. */
 	shareExpiresDays: number | null;
-	shareAlert: boolean;
 }
 
 export interface Connection {
@@ -160,17 +157,6 @@ export interface PasskeyInfo {
 	id: string;
 	name: string;
 	createdAt: number;
-}
-
-export interface Activity {
-	id: string;
-	kind: "share.opened";
-	pageId: string;
-	pageTitle: string;
-	shareId: string | null;
-	detail: string;
-	createdAt: number;
-	seen: boolean;
 }
 
 export interface Me {
@@ -192,8 +178,7 @@ export type LiveEvent =
 	| { type: "page"; pageId: string; version: number }
 	| { type: "page-deleted"; pageId: string }
 	| { type: "comments"; pageId: string }
-	| { type: "shares"; pageId: string }
-	| { type: "activity" };
+	| { type: "shares"; pageId: string };
 
 /**
  * postMessage protocol between the viewer (parent) and /_folio/bridge.js inside a page.
