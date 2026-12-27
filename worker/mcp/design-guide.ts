@@ -1,4 +1,4 @@
-/** Markdown served by get_design_guide. Draft until Elliot approves the wording. Owner: ui-share. */
+/** Markdown served by get_design_guide. Draft until Elliot approves the wording. */
 export const DESIGN_GUIDE = `# Folio design guide
 
 Read this before you write a page. The reader has one page, often on a phone, and wants to know what you found or what to decide.

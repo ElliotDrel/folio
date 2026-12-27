@@ -14,7 +14,8 @@ import { ShareBlockedError } from "./services/shares.ts";
 
 export { LiveRoom } from "./services/live.ts";
 
-const routes = [...pageRoutes, ...shareRoutes, ...publicRoutes, ...authRoutes];
+// Public routes come first: /s/{id}/md would otherwise match the owner's /{id}/{version}/md.
+const routes = [...publicRoutes, ...pageRoutes, ...shareRoutes, ...authRoutes];
 const shell = /^\/(?:settings|login|setup|authorize|[a-z2-7]{10}(?:\/(?:compare|v[1-9]\d*))?)?$/;
 
 async function app(c: Ctx) {
@@ -74,7 +75,7 @@ function secure(c: Ctx, response: Response) {
 			`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-src ${c.contentUrl}; connect-src 'self' ${c.publicUrl.replace(/^http/, "ws")}; img-src 'self' data: ${c.contentUrl}; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`,
 		);
 	h.set("X-Content-Type-Options", "nosniff");
-	h.set("Referrer-Policy", "same-origin");
+	if (!h.has("Referrer-Policy")) h.set("Referrer-Policy", "same-origin");
 	if (c.url.protocol === "https:") h.set("Strict-Transport-Security", "max-age=31536000");
 	if (!h.has("X-Robots-Tag")) h.set("X-Robots-Tag", "noindex");
 	if (out.status === 401 && c.url.pathname === "/mcp" && !h.get("WWW-Authenticate")?.includes("resource_metadata"))

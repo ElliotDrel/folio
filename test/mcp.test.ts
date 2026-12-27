@@ -130,7 +130,7 @@ it("refuses wrong redirects, plain PKCE, stolen handles and denied consent", asy
 });
 
 type Tool = { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean; openWorldHint: boolean } };
-type Reply = { tools: Tool[]; isError: boolean; structuredContent: Record<string, unknown>; instructions: string };
+type Reply = { tools: Tool[]; isError: boolean; content: { text: string }[]; instructions: string };
 it("exchanges PKCE, refreshes, uses tools and applies permission changes and disconnect immediately", async () => {
 	const { owner, decide, token } = await client();
 	const { redirect } = await ok<{ redirect: string }>(await decide(true));
@@ -161,7 +161,12 @@ it("exchanges PKCE, refreshes, uses tools and applies permission changes and dis
 		expect(message.error).toBeUndefined();
 		return message.result as Reply;
 	}
-	const call = (name: string, args: object) => invoke("tools/call", { name, arguments: args });
+	async function call(name: string, args: object) {
+		const { isError, content } = await invoke("tools/call", { name, arguments: args });
+		const text = content[0].text;
+		const json = text.slice(text.indexOf("\n\n") + 2);
+		return { isError, text, data: (json.startsWith("{") ? JSON.parse(json) : {}) as Record<string, unknown> };
+	}
 	expect(
 		(
 			await invoke("initialize", {
@@ -200,27 +205,21 @@ it("exchanges PKCE, refreshes, uses tools and applies permission changes and dis
 			openWorldHint: expect.any(Boolean),
 		});
 	const page = { page_id: `${origin}/abcdefghij` };
-	expect((await call("read_page", { ...page, format: "markdown", limit: 5 })).structuredContent).toMatchObject({
-		text: "hello",
-		total_length: 11,
-		next_offset: 5,
-	});
-	expect((await call("read_page", { ...page, format: "markdown", offset: 5 })).structuredContent).toMatchObject({
-		text: " world",
-		next_offset: null,
-	});
+	expect((await call("read_page", { ...page, format: "markdown", limit: 5 })).text).toMatch(
+		/characters 0 to 5 of 11, next_offset 5\.\n\nhello$/,
+	);
+	expect((await call("read_page", { ...page, format: "markdown", offset: 5 })).text).toMatch(
+		/this is the end\.\n\n world$/,
+	);
 	await env.FILES.put("test", `${"x".repeat(400000)}end`);
-	expect((await call("read_page", { ...page, format: "html", offset: 400000 })).structuredContent).toMatchObject({
-		text: "end",
-		total_length: 400003,
-		next_offset: null,
-	});
-	expect((await call("create_upload_link", {})).structuredContent).toMatchObject({
+	expect((await call("read_page", { ...page, format: "html", offset: 400000 })).text).toMatch(/of 400003.*\n\nend$/s);
+	expect((await call("get_design_guide", {})).text).toContain("# Folio design guide");
+	expect((await call("create_upload_link", {})).data).toMatchObject({
 		curl: expect.stringContaining("/u/example"),
 		powershell: expect.stringContaining("/u/example"),
 	});
-	expect((await call("share_page", page)).structuredContent.status).toBe(403);
-	expect((await call("delete_page", page)).structuredContent.status).toBe(403);
+	expect((await call("share_page", page)).data.status).toBe(403);
+	expect((await call("delete_page", page)).data.status).toBe(403);
 	const [connection] = await ok<Connection[]>(await request("/api/connections", { headers: { cookie: owner } }));
 	expect(connection.lastUsedAt).toBeTruthy();
 	const path = `/api/connections/${connection.id}`;
@@ -228,18 +227,19 @@ it("exchanges PKCE, refreshes, uses tools and applies permission changes and dis
 		await post(path, { canPublish: false, canDelete: true, canShare: true }, owner, "PATCH"),
 	);
 	expect(changed.lastUsedAt).toBe(connection.lastUsedAt);
-	expect((await call("create_upload_link", {})).structuredContent.status).toBe(403);
+	expect((await call("create_upload_link", {})).data.status).toBe(403);
 	expect((await call("delete_page", page)).isError).toBeFalsy();
 	const blocked = await call("share_page", page);
 	expect(blocked.isError).toBe(true);
-	expect(blocked.structuredContent).toMatchObject({
+	expect(blocked.data).toMatchObject({
 		error: expect.stringContaining("Show"),
 		findings: [{ kind: "email" }],
 	});
-	expect((await call("share_page", { ...page, accept_findings: true })).structuredContent.pageId).toBe("abcdefghij");
-	expect(
-		(await call("update_share", { share_id: `${origin}/s/abcdefghijkl`, on: false })).structuredContent,
-	).toMatchObject({ id: "abcdefghijkl", state: "off" });
+	expect((await call("share_page", { ...page, accept_findings: true })).data.pageId).toBe("abcdefghij");
+	expect((await call("update_share", { share_id: `${origin}/s/abcdefghijkl`, on: false })).data).toMatchObject({
+		id: "abcdefghijkl",
+		state: "off",
+	});
 	expect(await ok(await post(path, {}, owner, "DELETE"))).toEqual([]);
 	expect((await rpc("tools/list")).status).toBe(401);
 	expect((await token({ grant_type: "refresh_token", refresh_token })).ok).toBe(false);

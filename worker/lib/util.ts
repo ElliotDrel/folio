@@ -142,7 +142,7 @@ export function cleanName(name: string): string {
 /** Approximates Go's %q for the strings 9artifacts prints. */
 export function goQuote(s: string): string {
 	return JSON.stringify(s)
-		.replace(/\\u([0-9a-f]{4})/g, (_, h: string) => "\\x" + h.slice(2))
+		.replace(/\\u([0-9a-f]{4})/g, (_, h: string) => `\\x${h.slice(2)}`)
 		.replaceAll("\\/", "/");
 }
 
@@ -215,7 +215,7 @@ export function json(status: number, value: unknown, headers?: HeadersInit): Res
 	const h = new Headers(headers);
 	h.set("Content-Type", "application/json; charset=utf-8");
 	h.set("Cache-Control", "no-store");
-	return new Response(JSON.stringify(value) + "\n", { status, headers: h });
+	return new Response(`${JSON.stringify(value)}\n`, { status, headers: h });
 }
 
 export function jsonError(status: number, msg: string): Response {
@@ -224,7 +224,7 @@ export function jsonError(status: number, msg: string): Response {
 
 /** http.Error: plain text body with a trailing newline. */
 export function textError(status: number, msg: string): Response {
-	return new Response(msg + "\n", {
+	return new Response(`${msg}\n`, {
 		status,
 		headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff" },
 	});

@@ -49,8 +49,10 @@ const sharing = {
 	accept_findings: flag.describe("Only after showing the findings and getting explicit approval."),
 };
 
-function result(text: string, value: object, isError = false) {
-	return { content: [{ type: "text" as const, text }], structuredContent: { ...value }, isError };
+/** Everything goes in text. Some clients show the model only text, others only structuredContent. */
+function result(text: string, value?: object, isError = false) {
+	const body = value ? `${text}\n\n${JSON.stringify(value)}` : text;
+	return { content: [{ type: "text" as const, text: body }], isError };
 }
 function published(r: PublishResult) {
 	return result(`Private page v${r.version} at ${r.url}`, r);
@@ -120,7 +122,7 @@ function buildServer(c: Ctx, actor: Actor) {
 		};
 	}
 	tool("get_design_guide", "Read the owner's guide before designing a page.", z.strictObject({}), "read", async () =>
-		result("Folio design guide.", { markdown: DESIGN_GUIDE }),
+		result(DESIGN_GUIDE),
 	);
 	tool(
 		"search_pages",
@@ -184,16 +186,10 @@ function buildServer(c: Ctx, actor: Actor) {
 			const part = text.slice(offset, offset + (a.limit ?? 16000));
 			const next = offset + part.length;
 			const truncated = a.format === "markdown" && v.markdownTruncated;
+			const more = next < text.length ? `next_offset ${next}` : "this is the end";
+			const cut = truncated ? " The Markdown is truncated. Use html for the full file." : "";
 			return result(
-				`Read ${part.length} of ${text.length} characters.${truncated ? " Markdown is truncated. Use html for the full file." : ""}`,
-				{
-					version: v.n,
-					format: a.format,
-					text: part,
-					total_length: text.length,
-					next_offset: next < text.length ? next : null,
-					truncated,
-				},
+				`Version ${v.n}, ${a.format}, characters ${offset} to ${next} of ${text.length}, ${more}.${cut}\n\n${part}`,
 			);
 		},
 	);
@@ -204,11 +200,11 @@ function buildServer(c: Ctx, actor: Actor) {
 		"write",
 		async (a) => {
 			const { url, expiresAt } = await uploads.createUploadLink(c, actor, input(a));
-			const curl = `curl --fail-with-body -T 'index.html' '${url}'`;
-			const powershell = `Invoke-RestMethod -Uri '${url}' -Method Put -InFile 'index.html' -ContentType 'text/html'`;
+			const curl = `curl --fail-with-body -T 'page.html' '${url}?name=page.html'`;
+			const powershell = `Invoke-RestMethod -Uri '${url}?name=page.html' -Method Put -InFile 'page.html'`;
 			const multipart = `curl --fail-with-body -F 'files=@index.html' -F 'files=@style.css' '${url}'`;
 			return result(
-				"Replace example filenames with your files. Run one command and return the resulting private page URL. Keep the upload link secret.",
+				"Replace page.html with your file, in both places. Run one command and return the resulting private page URL. Keep the upload link secret.",
 				{ url, expires_at: expiresAt, curl, powershell, multipart },
 			);
 		},

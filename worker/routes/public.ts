@@ -30,7 +30,8 @@ async function share(c: Ctx, id: string, action: "page" | "md" | "view" | "previ
 	}
 	const url = `${c.publicUrl}/s/${id}`;
 	const google = !!row.google && !row.password_hash;
-	if (google) headers.delete("X-Robots-Tag");
+	// Set it, because the entry point adds noindex to responses that say nothing.
+	if (google) headers.set("X-Robots-Tag", "all");
 	if (action === "preview") {
 		if (row.password_hash || (c.url.searchParams.has("v") && c.url.searchParams.get("v") !== String(row.version)))
 			return respond(404);

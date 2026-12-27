@@ -1,6 +1,6 @@
 import { escapeHTML as esc } from "./lib/util.ts";
 
-// HTML of public share pages. Pure functions with inline CSS and no React. Owner: ui-share.
+// HTML of public share pages. Pure functions with inline CSS and no React.
 
 export interface SharePageData {
 	kind: "page";

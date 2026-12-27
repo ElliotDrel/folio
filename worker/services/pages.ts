@@ -1,4 +1,4 @@
-// Pages, versions and search. Owner: backend-core.
+// Pages, versions and search.
 import type { PageDetail, PageList, PageSummary, PageWarning, PublishResult, VersionInfo } from "../../shared/types.ts";
 import type { Actor, Ctx } from "../ctx.ts";
 import { extractText } from "../lib/html-text.ts";

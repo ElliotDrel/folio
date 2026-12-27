@@ -50,10 +50,10 @@ function inline(s: string): string {
 	const stash: string[] = [];
 	const hide = (html: string) => {
 		stash.push(html);
-		return "\x00" + (stash.length - 1) + "\x00";
+		return `\x00${stash.length - 1}\x00`;
 	};
 	s = escapeHTML(s.replaceAll("\x00", ""));
-	s = s.replace(reCode, (m) => hide("<code>" + m.slice(1, -1) + "</code>"));
+	s = s.replace(reCode, (m) => hide(`<code>${m.slice(1, -1)}</code>`));
 	s = s.replace(reImage, (_m, alt: string, url: string) => {
 		const u = safeURL(url);
 		return u ? hide(`<img src="${u}" alt="${alt}" loading="lazy">`) : alt;
@@ -68,7 +68,7 @@ function inline(s: string): string {
 			pre + hide(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`),
 	);
 	s = emphasis(s);
-	for (let i = stash.length - 1; i >= 0; i--) s = s.replace("\x00" + i + "\x00", () => stash[i]);
+	for (let i = stash.length - 1; i >= 0; i--) s = s.replace(`\x00${i}\x00`, () => stash[i]);
 	return s;
 }
 
@@ -94,7 +94,7 @@ export function render(src: string): string {
 		if (line.trim() === "") {
 			i++;
 		} else if (reFence.test(line)) {
-			const lang = (line.trim().slice(3) + " ").split(/\s+/).filter(Boolean);
+			const lang = `${line.trim().slice(3)} `.split(/\s+/).filter(Boolean);
 			i++;
 			const code: string[] = [];
 			while (i < lines.length && !reFence.test(lines[i])) code.push(lines[i++]);
@@ -112,7 +112,7 @@ export function render(src: string): string {
 		} else if (reQuote.test(line)) {
 			const q: string[] = [];
 			while (i < lines.length && reQuote.test(lines[i])) q.push(lines[i++].replace(reQuote, ""));
-			out += "<blockquote>" + render(q.join("\n")) + "</blockquote>\n";
+			out += `<blockquote>${render(q.join("\n"))}</blockquote>\n`;
 		} else if (reUL.test(line) || reOL.test(line)) {
 			const [re, tag] = reOL.test(line) ? [reOL, "ol"] : [reUL, "ul"];
 			out += `<${tag}>`;
@@ -147,7 +147,7 @@ export function render(src: string): string {
 			const para = [inline(line)];
 			i++;
 			while (i < lines.length && lines[i].trim() !== "" && !reParaBreak.test(lines[i])) para.push(inline(lines[i++]));
-			out += "<p>" + para.join("<br>") + "</p>\n";
+			out += `<p>${para.join("<br>")}</p>\n`;
 		}
 	}
 	return out;
