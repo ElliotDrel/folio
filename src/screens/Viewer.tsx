@@ -1,14 +1,15 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import type { CommentInfo, PageDetail, ShareInfo, VersionInfo } from "../../shared/types.ts";
+import type { CommentInfo, PageDetail, SelectionRect, ShareInfo, VersionInfo } from "../../shared/types.ts";
 import { ApiError, api, messageOf } from "../lib/api.ts";
 import { copyText } from "../lib/clipboard.ts";
 import { type Draft, readDraft, saveDraft } from "../lib/drafts.ts";
 import { plural, webUrl } from "../lib/format.ts";
 import { emit, useLive } from "../lib/live.ts";
 import { useTitle } from "../lib/session.ts";
-import { toast } from "../lib/toast.ts";
+import { dismissToast, toast } from "../lib/toast.ts";
 import { useLoad } from "../lib/useLoad.ts";
+import { AnswerBar } from "../ui/AnswerBar.tsx";
 import { Ago, Failed } from "../ui/bits.tsx";
 import { Comments } from "../ui/Comments.tsx";
 import { Icon } from "../ui/icons.tsx";
@@ -16,6 +17,7 @@ import { NotFound } from "../ui/NotFound.tsx";
 import { PageFrame } from "../ui/PageFrame.tsx";
 import { Popover } from "../ui/Popover.tsx";
 import { PutBackDialog } from "../ui/PutBackDialog.tsx";
+import { CommentBox, CommentButton, type Selected } from "../ui/SelectionComment.tsx";
 import { TagsDialog } from "../ui/TagsDialog.tsx";
 
 const ShareDialog = lazy(() => import("../ui/ShareDialog.tsx"));
@@ -29,7 +31,10 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 	const navigate = useNavigate();
 	const [commentsOpen, setCommentsOpen] = useState(false);
 	const [focusSignal, setFocusSignal] = useState(0);
-	const [selection, setSelection] = useState({ text: "", n: 0 });
+	const [selected, setSelected] = useState<Selected | null>(null);
+	/** Where the comment box is open. Its text is the draft. */
+	const [box, setBox] = useState<SelectionRect | null>(null);
+	const [refocus, setRefocus] = useState(false);
 	const [dialog, setDialog] = useState<"share" | "tags" | "put-back" | null>(null);
 	const [draft, setDraft] = useState<Draft>(() => readDraft(id));
 	useTitle(page?.title || "Page");
@@ -42,10 +47,11 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 	});
 
 	// Which version "the latest" shows right now. It follows page.version, except that a new version
-	// waits while the reader has answers in the page that are not copied yet.
+	// waits while the reader has answers in the page that were neither sent nor copied.
 	const [following, setFollowing] = useState<number | null>(null);
-	const [answers, setAnswers] = useState({ n: 0, pending: false });
-	const waiting = answers.pending && answers.n === following;
+	const [answers, setAnswers] = useState({ n: 0, text: "", sent: "", copied: "" });
+	const unsent = answers.text !== "" && answers.text !== answers.sent && answers.text !== answers.copied;
+	const waiting = unsent && answers.n === following;
 	if (page && following !== page.version && !waiting) setFollowing(page.version);
 
 	const announced = useRef<number>(undefined);
@@ -58,15 +64,21 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 	}, [following, version]);
 
 	const onAnswers = useCallback(
-		(pending: boolean, n: number) => {
-			setAnswers({ n, pending });
+		(text: string, n: number) => {
+			setAnswers((a) => (a.n === n ? { ...a, text } : { n, text, sent: "", copied: "" }));
 			// Answers started while a newer version was still loading underneath: go back to this one.
-			if (pending && version === null) setFollowing((shown) => (shown !== null && n < shown ? n : shown));
+			if (text && version === null) setFollowing((shown) => (shown !== null && n < shown ? n : shown));
 		},
 		[version],
 	);
 
-	const onSelection = useCallback((text: string, n: number) => setSelection({ text, n }), []);
+	const onSelection = useCallback((text: string, rect: SelectionRect | null, n: number) => {
+		setSelected(rect && { text, rect, n });
+		setRefocus(false);
+	}, []);
+	/** Counts presses in the page. */
+	const [presses, setPresses] = useState(0);
+	const onPress = useCallback(() => setPresses((n) => n + 1), []);
 	const setComments = (comments: CommentInfo[]) =>
 		set((p) => ({
 			...p,
@@ -137,12 +149,28 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 			(e) => toast(messageOf(e)),
 		);
 	};
-	const quoteSelection = () => {
+	const openBox = ({ text, rect, n }: Selected) => {
 		// The comment moves to the version the quote is from, or the quote might not be in it.
-		setDraft((d) => ({ ...d, quote: selection.text, version: selection.n }));
-		setSelection({ text: "", n: 0 });
+		setDraft((d) => ({ ...d, quote: text, version: n }));
+		setBox(rect);
+		// On a phone there is no room for both.
+		if (window.innerWidth < 768) setCommentsOpen(false);
+	};
+	const closeBox = (byKey: boolean) => {
+		setBox(null);
+		setRefocus(byKey);
+		if (draft.body.trim()) toast("Draft kept in Comments", { label: "Open", run: showDraft });
+		else setDraft((d) => ({ ...d, body: "", quote: "", version: null }));
+	};
+	const showDraft = () => {
 		setCommentsOpen(true);
 		setFocusSignal((n) => n + 1);
+	};
+	const sendAnswers = async (text: string, n: number) => {
+		setComments(await api.addComment(id, { body: text, version: n }));
+		setAnswers((a) => (a.n === n ? { ...a, sent: text } : a));
+		// A waiting version takes this one's place now, and the bar with it.
+		if (page && version === null && n < page.version) toast("Comment sent. An agent can read it now.");
 	};
 
 	const putBack = () => change(() => api.recoverPage(id), "Page put back");
@@ -189,7 +217,11 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 							className={headerButton}
 							aria-expanded={commentsOpen}
 							aria-label={`Comments, ${page.openComments} open`}
-							onClick={() => setCommentsOpen(!commentsOpen)}
+							onClick={() => {
+								// "Draft kept in Comments" would cover the draft.
+								dismissToast();
+								setCommentsOpen(!commentsOpen);
+							}}
 						>
 							<Icon name="comment" />
 							<span className="hidden md:inline">Comments</span>
@@ -280,9 +312,9 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 			)}
 			{!trashed && page && version === null && following !== null && following < page.version && (
 				<Strip
-					text={`v${page.version} is ready. Copy your answers first, or they are lost.`}
+					text={`v${page.version} is ready. Send or copy your answers first, or they are lost.`}
 					action={`Show v${page.version}`}
-					onAction={() => setAnswers({ n: following, pending: false })}
+					onAction={() => setAnswers({ n: following, text: "", sent: "", copied: "" })}
 				/>
 			)}
 			{!trashed && page && shown && version !== null && shown.n < page.version && (
@@ -294,24 +326,52 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 			)}
 
 			<div className="flex min-h-0 flex-1 flex-col md:flex-row">
-				<main className="relative min-h-0 min-w-0 flex-1">
+				<main className="flex min-h-0 min-w-0 flex-1 flex-col">
 					{page && shown ? (
 						<>
 							<h1 className="sr-only">{page.title}</h1>
-							<PageFrame
-								title={page.title || "Page"}
-								n={shown.n}
-								src={shown.viewUrl}
-								onSelection={onSelection}
-								onAnswers={onAnswers}
-							/>
-							{selection.text && (
-								<div className="absolute inset-x-0 bottom-0 z-10 flex justify-center p-4">
-									<button type="button" className="btn btn-primary max-w-full" onClick={quoteSelection}>
-										<Icon name="comment" size={16} />
-										<span className="truncate">Comment on “{selection.text.slice(0, 40)}”</span>
-									</button>
-								</div>
+							<div className="relative min-h-0 flex-1 overflow-hidden">
+								<PageFrame
+									title={page.title || "Page"}
+									n={shown.n}
+									src={shown.viewUrl}
+									onSelection={onSelection}
+									onPress={onPress}
+									onAnswers={onAnswers}
+								/>
+								{box ? (
+									<CommentBox
+										rect={box}
+										presses={presses}
+										draft={draft}
+										shown={shown.n}
+										onBody={(body) => setDraft((d) => ({ ...d, body }))}
+										send={async (body) => {
+											setComments(
+												await api.addComment(id, { body, version: draft.version ?? shown.n, quote: draft.quote }),
+											);
+											setDraft((d) => ({ ...d, body: "", quote: "", version: null }));
+											setBox(null);
+											setSelected(null);
+											toast("Comment sent. An agent can read it now.");
+										}}
+										onClose={closeBox}
+									/>
+								) : (
+									selected &&
+									!trashed && <CommentButton selected={selected} focus={refocus} onOpen={() => openBox(selected)} />
+								)}
+							</div>
+							{answers.text && answers.n === shown.n && !trashed && (
+								<AnswerBar
+									text={answers.text}
+									sent={answers.text === answers.sent}
+									copied={answers.text === answers.copied}
+									className={box ? "max-md:hidden" : ""}
+									onSend={(text) => sendAnswers(text, answers.n)}
+									onCopied={(text) => setAnswers((a) => ({ ...a, copied: text }))}
+									onOpenComments={() => setCommentsOpen(true)}
+								/>
 							)}
 						</>
 					) : error ? (
@@ -333,6 +393,7 @@ export default function Viewer({ id, version }: { id: string; version: number | 
 						onDraft={setDraft}
 						onComments={setComments}
 						onClose={() => setCommentsOpen(false)}
+						draftElsewhere={box !== null}
 						focusSignal={focusSignal}
 					/>
 				)}

@@ -1,5 +1,5 @@
 // A fake Folio for building the interface without the Worker. Development builds only.
-// Open any page with ?mock. Other values: ?mock=empty, ?mock=signedout, ?mock=setup, ?mock=off.
+// Open any page with ?mock. Other values: ?mock=8 for that many pages, ?mock=empty, ?mock=signedout, ?mock=setup, ?mock=off.
 // From the console: folioMock.publish(), folioMock.publish("newpage001"), folioMock.socket(false).
 import type {
 	CommentInfo,
@@ -34,7 +34,11 @@ export function installMock(mode: string) {
 	let connections: Connection[] = mode === "empty" ? [] : makeConnections();
 	let passkeys: PasskeyInfo[] = mode === "setup" ? [] : [{ id: "pk1", name: "MacBook", createdAt: now() - 40 * DAY }];
 	const pages = new Map<string, Stored>();
-	if (mode !== "empty" && mode !== "setup") for (const p of seedPages()) pages.set(p.id, p);
+	if (mode !== "empty" && mode !== "setup") {
+		const all = seedPages();
+		const kept = all.filter((p) => p.deletedAt === null).slice(0, Number.parseInt(mode, 10) || undefined);
+		for (const p of all) if (p.deletedAt !== null || kept.includes(p)) pages.set(p.id, p);
+	}
 
 	const sockets = new Set<LiveSocket>();
 	let socketsUp = true;
@@ -67,6 +71,7 @@ export function installMock(mode: string) {
 		views: p.shares.reduce((n, s) => n + s.views, 0),
 		visitors: p.shares.reduce((n, s) => n + s.visitors, 0),
 		viewUrl: p.deletedAt === null ? viewUrlOf(p.title, p.version) : null,
+		versions: p.versions.map((v) => ({ ...v, viewUrl: viewUrlOf(p.title, v.n) })),
 	});
 	const summary = (p: Stored): PageSummary => {
 		const { versions: _v, comments: _c, shares: _s, ...rest } = detail(p);
@@ -85,7 +90,7 @@ export function installMock(mode: string) {
 			warnings: [],
 			restoredFrom,
 			createdAt: now(),
-			viewUrl: viewUrlOf(p.title, n),
+			viewUrl: "",
 		};
 		Object.assign(p, { version: n, versions: [v, ...p.versions], agent, updatedAt: now() });
 		send({ type: "page", pageId: p.id, version: n });

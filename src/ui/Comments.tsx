@@ -1,10 +1,11 @@
-import { type ReactNode, type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, type SubmitEvent, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import type { CommentInfo } from "../../shared/types.ts";
 import { api, messageOf } from "../lib/api.ts";
 import type { Draft } from "../lib/drafts.ts";
 import { plural } from "../lib/format.ts";
 import { toast } from "../lib/toast.ts";
+import { usePressGuard } from "../lib/usePressGuard.ts";
 import { Ago, FieldError } from "./bits.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { Icon } from "./icons.tsx";
@@ -18,6 +19,8 @@ interface Props {
 	onDraft: (change: (d: Draft) => Draft) => void;
 	onComments: (comments: CommentInfo[]) => void;
 	onClose: () => void;
+	/** The draft is open next to the selected text, so it is not shown here too. */
+	draftElsewhere: boolean;
 	/** Goes up each time the comment box should take focus. */
 	focusSignal: number;
 }
@@ -75,7 +78,7 @@ export function Comments(props: Props) {
 					</details>
 				)}
 			</div>
-			<Composer {...props} />
+			{!props.draftElsewhere && <Composer {...props} />}
 		</aside>
 	);
 }
@@ -167,6 +170,7 @@ function Thread({ comment: c, ...props }: Props & { comment: CommentInfo }) {
 			) : (
 				<Write
 					label="Reply"
+					placeholder="Write a reply"
 					value={reply.body}
 					version={reply.version}
 					shown={shown}
@@ -176,6 +180,7 @@ function Thread({ comment: c, ...props }: Props & { comment: CommentInfo }) {
 						onComments(await api.addComment(pageId, { body, version: reply.version ?? shown, parentId: c.id }));
 						setReply(undefined);
 					}}
+					cancel="Cancel"
 					onCancel={() => setReply(undefined)}
 				/>
 			)}
@@ -196,9 +201,16 @@ function Said({ comment: c, children }: { comment: CommentInfo; children?: React
 	);
 }
 
-function Quote({ children }: { children: string }) {
+/** `full` lets all of a quote be read, for one that is not sent yet. */
+export function Quote({ children, full }: { children: string; full?: boolean }) {
 	return (
-		<blockquote className="mb-2 line-clamp-3 border-l-2 border-accent pl-3 text-body-sm text-text-secondary [overflow-wrap:anywhere]">
+		<blockquote
+			// A box that scrolls must be reachable by keyboard.
+			tabIndex={full && children.length > 100 ? 0 : undefined}
+			className={`mb-2 border-l-2 border-accent pl-3 text-body-sm text-text-secondary [overflow-wrap:anywhere] ${
+				full ? "max-h-[84px] overflow-y-auto whitespace-pre-wrap" : "line-clamp-3"
+			}`}
+		>
 			{children}
 		</blockquote>
 	);
@@ -210,7 +222,7 @@ function Composer({ pageId, shown, draft, onDraft, onComments, focusSignal }: Pr
 			{draft.quote && (
 				<div className="flex items-start gap-1">
 					<div className="min-w-0 flex-1">
-						<Quote>{draft.quote}</Quote>
+						<Quote full>{draft.quote}</Quote>
 					</div>
 					<button
 						type="button"
@@ -224,6 +236,8 @@ function Composer({ pageId, shown, draft, onDraft, onComments, focusSignal }: Pr
 			)}
 			<Write
 				label="Comment"
+				placeholder="Add a comment"
+				guard={draft.quote}
 				value={draft.body}
 				focusSignal={focusSignal}
 				version={draft.version}
@@ -247,24 +261,34 @@ function Composer({ pageId, shown, draft, onDraft, onComments, focusSignal }: Pr
 }
 
 /** The text stays in the box until the server has it. */
-function Write({
+export function Write({
 	label,
+	action = label,
+	placeholder,
 	value,
 	version,
 	shown,
+	guard = "",
 	onValue,
 	send,
+	cancel,
 	onCancel,
 	autoFocus,
 	focusSignal,
 }: {
 	label: string;
+	/** Text of the button. */
+	action?: string;
+	placeholder: string;
 	value: string;
 	/** Where this will be filed. Fixed once writing starts. */
 	version: number | null;
 	shown: number;
+	/** Anything else that is sent along and that a page can change. */
+	guard?: string;
 	onValue: (v: string) => void;
 	send: (body: string) => Promise<void>;
+	cancel?: string;
 	onCancel?: () => void;
 	autoFocus?: boolean;
 	focusSignal?: number;
@@ -272,15 +296,16 @@ function Write({
 	const ref = useRef<HTMLTextAreaElement>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
+	const allows = usePressGuard(`${version} ${guard}`);
 
 	useEffect(() => {
 		if (focusSignal) ref.current?.focus();
 	}, [focusSignal]);
 
-	const submit = async (e?: SubmitEvent) => {
-		e?.preventDefault();
+	const submit = async (e: SubmitEvent | KeyboardEvent) => {
+		e.preventDefault();
 		const body = value.trim();
-		if (!body || busy) return;
+		if (!body || busy || !allows(e)) return;
 		setBusy(true);
 		setError("");
 		try {
@@ -297,17 +322,16 @@ function Write({
 				ref={ref}
 				rows={2}
 				aria-label={label}
-				placeholder={onCancel ? "Write a reply" : "Add a comment"}
+				placeholder={placeholder}
 				className="field block max-h-[30dvh] [field-sizing:content] min-h-[68px] resize-none"
-				// biome-ignore lint/a11y/noAutofocus: they just asked to reply.
+				// biome-ignore lint/a11y/noAutofocus: they just asked to write.
 				autoFocus={autoFocus}
 				readOnly={busy}
 				value={value}
 				onChange={(e) => onValue(e.target.value)}
 				onKeyDown={(e) => {
 					if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-						e.preventDefault();
-						void submit();
+						void submit(e);
 					}
 				}}
 			/>
@@ -324,11 +348,11 @@ function Write({
 			{(value.trim() || onCancel) && (
 				<div className="mt-2 flex items-center gap-4">
 					<button type="submit" className="btn btn-primary" disabled={busy || !value.trim()}>
-						{busy ? "Sending" : label}
+						{busy ? "Sending" : action}
 					</button>
 					{onCancel && (
 						<button type="button" className="link" onClick={onCancel}>
-							Cancel
+							{cancel}
 						</button>
 					)}
 				</div>

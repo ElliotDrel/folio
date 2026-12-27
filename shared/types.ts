@@ -183,15 +183,29 @@ export type LiveEvent =
 	| { type: "comments"; pageId: string }
 	| { type: "shares"; pageId: string };
 
+export interface SelectionRect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
 /**
  * postMessage protocol between the viewer (parent) and /_folio/bridge.js inside a page.
- * The parent accepts messages only from its own iframe's contentWindow.
+ * The parent accepts messages only from its own iframe's contentWindow. A page can send any of these at
+ * any time, so none of them may file a comment. Only a press on one of Folio's own buttons does.
  */
 export type BridgeToParent =
 	| { folio: "ready" }
-	| { folio: "selection"; text: string }
+	/**
+	 * What is selected and where, in CSS pixels from the top left of the page's window. Empty text and no
+	 * rect mean there is nothing to comment on right now, also while the page scrolls.
+	 */
+	| { folio: "selection"; text: string; rect: SelectionRect | null }
+	/** The reader pressed something in the page, so an open comment box closes. */
+	| { folio: "press" }
 	| { folio: "scroll"; y: number }
 	| { folio: "copy"; text: string }
-	/** The reader has picks or notes that are not copied yet, so the page must not be replaced. */
-	| { folio: "answers"; pending: boolean };
+	/** The reader's picks and notes as text, each time they change. Empty when there are none. */
+	| { folio: "answers"; text: string };
 export type ParentToBridge = { folio: "restore-scroll"; y: number };

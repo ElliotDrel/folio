@@ -1,7 +1,10 @@
 // Pure logic of the owner's app. None of it touches the browser, so it runs here too.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { MAX_ANSWERS, MAX_QUOTE, readBridge } from "../src/lib/bridge.ts";
 import { endOfDay, fullLoad, safeNext, snippetParts } from "../src/lib/format.ts";
+import { PressGuard } from "../src/lib/guard.ts";
 import { Heartbeat, refetchDue } from "../src/lib/heartbeat.ts";
+import { isInView, placeAt } from "../src/lib/place.ts";
 import { WriteQueue } from "../src/lib/queue.ts";
 import { describeHeldBack, describeLink, expiryOf } from "../src/lib/share.ts";
 
@@ -111,6 +114,91 @@ it("skips the writes behind a failure, reports it once, then works again", async
 	expect(await first).toBeUndefined();
 	expect(second).not.toHaveBeenCalled();
 	expect(await queue.run("a", async () => "yes")).toBe("yes");
+});
+
+const rect = { x: 10, y: 20, width: 300, height: 40 };
+
+it("drops messages from a page that are not in the protocol", () => {
+	for (const data of [
+		null,
+		1,
+		"send",
+		{},
+		{ folio: "send" },
+		{ folio: "comment", text: "x" },
+		{ folio: "answers", text: {} },
+		{ folio: "answers", pending: true },
+		{ folio: "selection" },
+		{ folio: "scroll", y: Number.NaN },
+	])
+		expect(readBridge(data), JSON.stringify(data)).toBeNull();
+	expect(readBridge({ folio: "answers", text: "A", send: true })).toEqual({ folio: "answers", text: "A" });
+});
+
+it("needs a sound place for a selection", () => {
+	expect(readBridge({ folio: "selection", text: " a ", rect: { ...rect, extra: 1 } })).toEqual({
+		folio: "selection",
+		text: "a",
+		rect,
+	});
+	const nothing = { folio: "selection", text: "", rect: null };
+	for (const bad of [
+		undefined,
+		null,
+		[],
+		{ ...rect, x: "1" },
+		{ ...rect, y: Number.NaN },
+		{ ...rect, x: Number.POSITIVE_INFINITY },
+		{ ...rect, width: -1 },
+		{ ...rect, height: 1e300 },
+	])
+		expect(readBridge({ folio: "selection", text: "a", rect: bad })).toEqual(nothing);
+	expect(readBridge({ folio: "selection", text: "\u200b", rect })).toEqual(nothing);
+});
+
+it("shows everything a page puts in a comment, up to a limit", () => {
+	const answer = (text: string) => (readBridge({ folio: "answers", text }) as { text: string }).text;
+	expect(answer("a\u202eb\u200bc\u{e0041}\u0007d\u00ad")).toBe("abcd");
+	expect(answer(`a${"\n \u200b".repeat(300)}\r\nb`)).toBe("a\n\nb");
+	expect(answer("1. Which? A\n\tNote")).toBe("1. Which? A\n\tNote");
+	expect(answer("👩\u200d💻 ❤\ufe0f é 日本")).toBe("👩\u200d💻 ❤\ufe0f é 日本");
+	expect(answer("x".repeat(MAX_ANSWERS + 5))).toHaveLength(MAX_ANSWERS);
+	const long = readBridge({ folio: "selection", text: "x".repeat(MAX_QUOTE + 5), rect });
+	expect(long).toMatchObject({ text: "x".repeat(MAX_QUOTE) });
+});
+
+it("ignores a press until the text was on screen for a moment", () => {
+	const guard = new PressGuard(600);
+	expect(guard.allows(1_000_000)).toBe(false);
+	guard.painted(1000);
+	expect(guard.allows(1500)).toBe(false);
+	// The early press at 1500 started the wait again.
+	expect(guard.allows(1700)).toBe(false);
+	expect(guard.allows(2300)).toBe(true);
+	guard.changed();
+	expect(guard.allows(9000)).toBe(false);
+	guard.painted(9000);
+	// A press from before the change, handled late.
+	expect(guard.allows(8990)).toBe(false);
+	expect(guard.allows(9600)).toBe(true);
+});
+
+it("keeps the comment button beside the selection and on screen", () => {
+	const area = { width: 390, height: 700 };
+	const size = { width: 120, height: 44 };
+	const at = (x: number, y: number, touch = false) => placeAt({ x, y, width: 100, height: 20 }, size, area, touch);
+	expect(at(50, 300)).toEqual({ left: 50, top: 248 });
+	expect(at(50, 300, true)).toEqual({ left: 50, top: 352 });
+	// No room above, so below. No room below on a phone, so as low as it goes.
+	expect(at(50, 10)).toEqual({ left: 50, top: 38 });
+	expect(at(50, 670, true)).toEqual({ left: 50, top: 648 });
+	expect(at(380, 300).left).toBe(262);
+	expect(at(-50, 300).left).toBe(8);
+	const all = { x: 0, y: -100, width: 390, height: 5000 };
+	expect(placeAt(all, size, area, false)).toEqual({ left: 8, top: 8 });
+	expect(isInView(all, area)).toBe(true);
+	expect(isInView({ x: 0, y: -100, width: 50, height: 20 }, area)).toBe(false);
+	expect(isInView({ x: 0, y: 700, width: 50, height: 20 }, area)).toBe(false);
 });
 
 it("refetches rarely while connected and often while not", () => {
