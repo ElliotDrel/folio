@@ -1,68 +1,33 @@
-/** Markdown served by get_design_guide. The owner approved the approach: shared rules, free look, dark by default. */
+/** Markdown served by get_design_guide. The owner approved the approach: shared rules, free look, dark, as short as possible. */
 export const DESIGN_GUIDE = `# Folio design guide
 
-Read this before you write a page. The reader has one page, often on a phone, and wants to know what you found or what to decide.
+Build the page around one big picture the reader can play with, and use few words. The rest is up to you.
 
-## Show it, then say it
+- **Show it.** If you can draw it, draw it and cut the paragraph. Make it large, and let the reader drag, tap, zoom or change something. Animate what changes. Be inventive: a map, a machine, a scene, a simulation or a small game before a chart or a table.
+- **Few words.** Put the answer or the decision in the headline. Add a sentence or two, and fold the detail into \`<details>\`.
+- **Dark.** Make pages dark, unless the owner asks for something else. Pick a look that suits the topic. No two topics should look alike.
+- **Phone too.** The owner often reads on a phone. Everything has to fit, be readable and work with a finger.
 
-Build the page around a large picture the reader can play with. Words support the picture. If a paragraph describes something you could draw, draw it and cut the paragraph.
+## Questions for the owner
 
-- Make the main visual big: the full width of a phone, and most of the first screen on desktop. One great visual beats five small ones.
-- Let the reader move it. Drag, slide, tap, zoom, rotate, scrub through time, or change a number and watch the result. The interaction should answer a question, such as "what if we wait a year?"
-- Animate what changes: how something flows, grows, compares or happens in order. Motion that explains nothing is decoration.
-- Be inventive. Try a map to explore, a machine to take apart, a scene to scroll through, a simulation or a small game before you settle for a bar chart or a table. SVG, canvas, CSS and Three.js all work.
-- Draw real things: the actual layout, route, room, data or screen. Skip stock photos and pictures that only fill space.
-- It has to make sense before anyone touches it. Start on the most useful state, show that it moves, and label the parts directly.
-- Make it work with a finger and a keyboard as well as a mouse. Never trap the page's scroll. Under \`prefers-reduced-motion\`, show the finished state without the motion.
+Mark up a question like this, and Folio sends the answer to you as a comment. Say which option you recommend. Read the answer with \`get_page\`.
 
-## Words
+- \`data-folio-choice="Which layout?"\` on the container and \`data-folio-option="A"\` on each option. Add \`data-folio-label="Sidebar"\` for a short name, and \`data-folio-multiple\` on the container to allow several picks.
+- \`<textarea data-folio-note aria-label="What should change?">\` for a text box.
 
-- Put the answer or the decision first. The headline, one or two sentences and the picture should be enough for someone who reads nothing else.
-- Aim for under 150 visible words. Use captions and labels before paragraphs, and three lines at most in a paragraph. Go longer only when the words are the point, such as a letter or a contract.
-- Put evidence, sources and detail in \`<details>\` at the end.
-- Write short, direct sentences with real names, numbers and dates. Use headings that say the point: "Sidebar is faster to scan", not "Analysis".
-- Give the page a specific \`<title>\` and a one-sentence \`<meta name="description">\`. They become the preview when the link is sent.
+## What works
 
-## Layout
+- One HTML file with everything inside. Images can be separate files with relative paths, or any \`https\` address.
+- Scripts, styles and fonts load only from \`cdn.jsdelivr.net\`, \`unpkg.com\`, \`cdnjs.cloudflare.com\`, \`esm.sh\`, \`cdn.tailwindcss.com\`, \`fonts.googleapis.com\` and \`fonts.gstatic.com\`. Requests to anywhere else are blocked, so put the data in the page.
+- \`localStorage\`, cookies and form posts do not work.
+- Search reads the HTML, not what a script draws. Put the headline, the answer and a \`<title>\` and \`<meta name="description">\` in it.
+- Any page may be shared later, so leave out passwords, private contact details and paths on the owner's computer.
 
-- Design for a phone at 390 px first, then check 1280 px. On a phone nothing scrolls sideways except inside its own box. On desktop, use the width for comparisons and keep text to about 70 characters a line.
-- Body text is 16px or more. Labels and captions are 14px where possible and never under 12px, including text inside charts and SVGs.
-- Give buttons and options at least 44px of height.
-- Put a wide table in \`<div class="scroll" tabindex="0">\`, or redraw it as a list on phones. Redraw a wide diagram top to bottom on phones if shrinking makes its text too small.
+After you upload, call \`see_page\` and fix what looks wrong.
 
-## Look
+## Example
 
-Pick a look that suits the topic. A trip plan, a code review and a birthday page should not look alike. Use elliotdrel.com's style, shown in the starter, when the topic suggests nothing better or the owner asks for it.
-
-- Follow the device: dark when it is dark, light when it is light. Design the dark version first, because that is the one the owner sees. Set \`color-scheme: dark light\`, make the dark colors the base, and put the light ones in \`@media (prefers-color-scheme: light)\`.
-- Check both. Text needs a contrast of 4.5:1 in each. Charts, diagrams, code and form fields change with the page, and images with a white background get a frame or a dark version.
-- Commit to one idea: one type pairing, one main color and one thing people will remember. Skip the usual generated look of purple gradients, rows of identical cards and emoji as icons.
-- Give the headline and the main point the most room. Group with space before you reach for boxes.
-
-## Choices
-
-When the owner has to decide something, make the options tappable. Folio adds the tap, keyboard and highlight behavior, and sends the answers to you as a comment on the page. Tell the owner to answer there, then call \`get_page\` to read it. On a shared page, visitors copy their answers instead.
-
-- \`data-folio-choice="Question?"\` goes on the container and \`data-folio-option="A"\` on each option.
-- \`data-folio-label="Sidebar"\` sets the short name used in the reply. Add it whenever an option holds more than a few words.
-- \`data-folio-multiple\` on the container allows several picks. \`<textarea data-folio-note aria-label="What should change?">\` adds a text box, inside a question or on its own. What is typed there also becomes a comment.
-- Show the question as visible text too. Say which option you recommend and why.
-
-The reply reads \`1. Which layout? B: Sidebar\`.
-
-## Files and limits
-
-- Write one HTML file with its CSS, scripts and data inside. Add separate files only for images, and link them with relative paths.
-- Scripts, styles and fonts load from \`cdn.jsdelivr.net\`, \`unpkg.com\`, \`cdnjs.cloudflare.com\`, \`esm.sh\`, \`cdn.tailwindcss.com\`, \`fonts.googleapis.com\` and \`fonts.gstatic.com\`. Images load from any \`https\` address. Other outside content is blocked, so put the data in the page.
-- Pages run in a sandbox. \`localStorage\`, cookies and form posts do not work. Keep state in memory.
-- Search and other agents read the HTML, not what a script draws. Put the headline, the answer and a one-sentence description of each visual in the HTML, for example in a \`<figcaption>\`.
-- Any page may be shared later. Leave out passwords, keys, private contact details and paths on the owner's computer.
-
-## Before you publish
-
-Call \`see_page\` after you upload. It shows the page on a desktop and a phone, in dark and light. Check that the answer is on the first screen, nothing is cut off and every control works. Fix what is wrong, and the warnings Folio returns, then look again.
-
-## Starter
+Copy what helps. It does not have to look like this.
 
 \`\`\`html
 <!doctype html>
@@ -70,19 +35,16 @@ Call \`see_page\` after you upload. It shows the page on a desktop and a phone, 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark light">
+<meta name="color-scheme" content="dark">
 <title>Use a sidebar for the reports page</title>
 <meta name="description" content="Top tabs run out of room after five reports. A sidebar shows all twelve.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Albert+Sans:wght@400;600&family=Bricolage+Grotesque:wght@800&display=swap">
 <style>
 /* The look. Change these to restyle the page. */
 :root {
-  color-scheme: dark light;
+  color-scheme: dark;
   --bg: oklch(.17 .008 70); --surface: oklch(.21 .009 70); --text: oklch(.95 .01 80); --muted: oklch(.74 .012 80); --accent: oklch(.67 .2 27);
   --heading: "Bricolage Grotesque", system-ui, sans-serif; --body: "Albert Sans", system-ui, sans-serif;
-}
-@media (prefers-color-scheme: light) {
-  :root { --bg: oklch(.985 .005 80); --surface: oklch(.97 .005 80); --text: oklch(.15 .01 80); --muted: oklch(.45 .01 80); --accent: oklch(.57 .22 25); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 1.0625rem/1.5 var(--body); }

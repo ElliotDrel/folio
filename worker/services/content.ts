@@ -72,7 +72,7 @@ function markdown(text: string) {
 	const body = escapeHTML(text)
 		.replace(/^(#{1,6}) (.+)$/gm, (_, marks, line) => `<h${marks.length}>${line}</h${marks.length}>`)
 		.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
-	return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:dark light;background:light-dark(#fcfaf6,#120f0c);color:light-dark(#0e0b08,#f1eee9)}body{font:17px/1.6 system-ui;max-width:70ch;margin:auto;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}h1,h2,h3{margin-bottom:0}</style><body>${body}`;
+	return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>:root{color-scheme:dark;background:#120f0c;color:#f1eee9}body{font:17px/1.6 system-ui;max-width:70ch;margin:auto;padding:1rem;white-space:pre-wrap;overflow-wrap:anywhere}h1,h2,h3{margin-bottom:0}</style><body>${body}`;
 }
 
 export async function serveContentHost(c: Ctx): Promise<Response> {

@@ -91,8 +91,7 @@ it("takes one picture per version and screen, from an address that expires and c
 	const html = await sheet.text();
 	expect(sheet.status).toBe(200);
 	expect(sheet.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
-	expect(html.match(/<iframe/g)).toHaveLength(3);
-	expect(html).toContain("color-scheme:light");
+	expect(html.match(/<iframe/g)).toHaveLength(2);
 	expect(html).toContain("y:784");
 	const frame = /src="([^"]+)"/.exec(html)![1];
 	expect(await (await request(frame)).text()).toContain("<p>Look</p>");

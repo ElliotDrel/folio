@@ -51,7 +51,6 @@ const CSS = `
 @font-face{font-family:Albert;src:url(/_folio/fonts/albert-sans.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:dark;--bg:oklch(.17 .008 70);--text:oklch(.95 .01 80);--text-2:oklch(.74 .012 80);--text-3:oklch(.65 .01 80);--accent:oklch(.67 .2 27);--error:oklch(.74 .16 27);--border:oklch(.95 .01 80/.1);--border-strong:oklch(.95 .01 80/.2);--selected:oklch(.42 .12 27);--page:var(--bg);
 --bar:calc(56px + env(safe-area-inset-top));--left:max(24px,env(safe-area-inset-left));--right:max(24px,env(safe-area-inset-right))}
-@media(prefers-color-scheme:light){:root{color-scheme:light;--bg:oklch(.985 .005 80);--text:oklch(.15 .01 80);--text-2:oklch(.45 .01 80);--text-3:oklch(.54 .008 80);--accent:oklch(.57 .22 25);--error:oklch(.5 .22 25);--border:oklch(.15 .01 80/.08);--border-strong:oklch(.15 .01 80/.15);--selected:oklch(.89 .05 25);--page:#fff}}
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--text);font:400 1rem/1.6 Albert,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -90,8 +89,8 @@ nav[popover] a{justify-content:start}
 const PAGE_CSS = `
 .view{padding:0 env(safe-area-inset-right) 0 env(safe-area-inset-left)}
 iframe{display:block;width:100%;border:0;background:var(--page);height:calc(100vh - var(--bar));height:calc(100dvh - var(--bar) - env(safe-area-inset-bottom))}
-/* Safari shows an empty frame in white, so in dark mode it waits for the page, for 3 seconds at most. */
-@media(prefers-color-scheme:dark){iframe{animation:wait 0s 3s backwards}}
+/* Safari shows an empty frame in white, so it waits for the page, for 3 seconds at most. */
+iframe{animation:wait 0s 3s backwards}
 @keyframes wait{from{opacity:0}}
 footer{border-top:1px solid var(--border-strong);padding:8px var(--right) calc(8px + env(safe-area-inset-bottom)) var(--left)}
 details,.meta{max-width:1152px;margin:auto}
@@ -157,7 +156,7 @@ function layout(o: { head: string; css: string; nonce: string; action?: string; 
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="icon" href="/_folio/favicon.svg">
-<meta name="theme-color" content="#120f0c" media="(prefers-color-scheme:dark)"><meta name="theme-color" content="#fcfaf6" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#120f0c">
 ${o.head}
 <link rel="preload" href="/_folio/fonts/bricolage-grotesque.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/_folio/fonts/albert-sans.woff2" as="font" type="font/woff2" crossorigin>

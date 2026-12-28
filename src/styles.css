@@ -18,8 +18,7 @@
 }
 
 /*
- * Follows the device: dark, unless it asks for light. The light values are copied from elliotdrel.com
- * (src/app/globals.css), so keep the two in step. worker/share-page.ts repeats both sets.
+ * Folio is dark only. worker/share-page.ts repeats these values.
  * Text is at least 4.5:1 on --bg and --bg-surface, and --control is at least 3:1. Measure before changing one.
  */
 :root {
@@ -29,7 +28,7 @@
 	--text-secondary: oklch(0.74 0.012 80);
 	--text-tertiary: oklch(0.65 0.01 80);
 	--accent: oklch(0.67 0.2 27);
-	/* Also the accent for small text, so it moves away from the background in both modes. */
+	/* Also the accent for small text, so it is lighter than --accent. */
 	--accent-hover: oklch(0.74 0.16 27);
 	--accent-light: oklch(0.67 0.2 27 / 0.16);
 	--border: oklch(0.95 0.01 80 / 0.1);
@@ -49,29 +48,6 @@
 	--page: var(--bg);
 
 	color-scheme: dark;
-}
-
-@media (prefers-color-scheme: light) {
-	:root {
-		--bg: oklch(0.985 0.005 80);
-		--bg-surface: oklch(0.97 0.005 80);
-		--text-primary: oklch(0.15 0.01 80);
-		--text-secondary: oklch(0.45 0.01 80);
-		--text-tertiary: oklch(0.54 0.008 80);
-		--accent: oklch(0.57 0.22 25);
-		--accent-hover: oklch(0.5 0.22 25);
-		--accent-light: oklch(0.57 0.22 25 / 0.08);
-		--border: oklch(0.15 0.01 80 / 0.08);
-		--border-strong: oklch(0.15 0.01 80 / 0.15);
-		--added: oklch(0.42 0.1 150);
-		--added-light: oklch(0.6 0.14 150 / 0.14);
-		--control: oklch(0.6 0.008 80);
-		--selected: oklch(0.89 0.05 25);
-		--backdrop: oklch(0.15 0.01 80 / 0.45);
-		--page: #fff;
-
-		color-scheme: light;
-	}
 }
 
 @theme inline {
@@ -352,10 +328,8 @@
 	}
 
 	/* Dark on dark hides where the dialog ends. */
-	@media (prefers-color-scheme: dark) {
-		.sheet {
-			outline: 1px solid var(--border-strong);
-		}
+	.sheet {
+		outline: 1px solid var(--border-strong);
 	}
 
 	@media (min-width: 640px) {

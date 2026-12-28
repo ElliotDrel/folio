@@ -4,7 +4,7 @@ import type { Plugin } from "vite";
 import { paragraphs } from "./data.ts";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const FOLLOWS = `:root{color-scheme:dark light;--bg:#14120f;--fg:#f2efe9;--box:#25211c}@media(prefers-color-scheme:light){:root{--bg:#faf8f4;--fg:#1c1a17;--box:#ece7de}}body{background:var(--bg);color:var(--fg)}`;
+const FOLLOWS = `:root{color-scheme:dark;--bg:#14120f;--fg:#f2efe9;--box:#25211c}body{background:var(--bg);color:var(--fg)}`;
 
 const option = (key: string, label: string) =>
 	`<div class="option" data-folio-option="${key}" data-folio-label="${label}"><b>${key}. ${label}</b><br>One more line about it.</div>`;

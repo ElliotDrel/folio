@@ -60,7 +60,7 @@ function Frame({ src, scale }: { src: string; scale: number }) {
 		return () => clearTimeout(t);
 	}, []);
 	return (
-		// No color-scheme here: the frame takes it from Folio, and so follows the device. See --page.
+		// No color-scheme here: the frame takes dark from Folio. See --page.
 		<iframe
 			title="Preview"
 			// The bridge looks for this name.

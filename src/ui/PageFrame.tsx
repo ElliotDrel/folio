@@ -139,7 +139,7 @@ export function PageFrame({
 						referrerPolicy="no-referrer"
 						aria-hidden={!shown}
 						tabIndex={shown ? undefined : -1}
-						className={`absolute inset-0 h-full w-full border-0 ${shown ? "z-[1]" : "z-0"} ${painted ? "bg-page" : "dark:opacity-0"}`}
+						className={`absolute inset-0 h-full w-full border-0 ${shown ? "z-[1]" : "z-0"} ${painted ? "bg-page" : "opacity-0"}`}
 						onLoad={() => {
 							if (shown) return setPainted(true);
 							matchScroll(f.n);

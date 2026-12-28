@@ -233,7 +233,7 @@ function buildServer(c: Ctx, actor: Actor) {
 	);
 	tool(
 		"see_page",
-		`Look at a page as a picture: on a desktop in dark mode, and on a phone in dark and in light mode. ${check} Look for cut-off or overlapping parts, empty areas, text that is hard to read and pictures that did not load. It shows the first screen. Pass screen=2 for the next one down, and so on. Each new picture uses a small free allowance, so look once per version unless something is wrong. ${data}`,
+		`Look at a page as a picture, on a desktop and on a phone. ${check} Look for cut-off or overlapping parts, empty areas, text that is hard to read and pictures that did not load. It shows the first screen. Pass screen=2 for the next one down, and so on. ${data}`,
 		z.strictObject({ ...selected, screen: version.max(20).optional() }),
 		"read",
 		async (a) => {
@@ -245,7 +245,7 @@ function buildServer(c: Ctx, actor: Actor) {
 				return result(
 					"The picture could not be made, usually because the free browser allowance is used up. Open the page in your own browser if you have one, or tell the user you could not check how it looks.",
 				);
-			const r = result(`Version ${v.n}, screen ${screen}. Left to right: desktop dark, phone dark, phone light.`);
+			const r = result(`Version ${v.n}, screen ${screen}. Desktop on the left, phone on the right.`);
 			r.content.push({ type: "image", data: Buffer.from(image).toString("base64"), mimeType: "image/jpeg" });
 			return r;
 		},

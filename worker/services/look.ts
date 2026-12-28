@@ -4,15 +4,11 @@ import { sign } from "./access.ts";
 import { viewUrl } from "./content.ts";
 import { getVersion } from "./pages.ts";
 
-/** What one picture shows: the page on a desktop and a phone, dark, and on a phone, light. */
-const SCREENS = [
-	{ width: 1280, scheme: "dark" },
-	{ width: 390, scheme: "dark" },
-	{ width: 390, scheme: "light" },
-];
+/** One picture shows the page on a desktop and on a phone. */
+const WIDTHS = [1280, 390];
 const HEIGHT = 844;
 const GAP = 20;
-const WIDTH = SCREENS.reduce((sum, s) => sum + s.width + GAP, -GAP);
+const WIDTH = WIDTHS[0] + GAP + WIDTHS[1];
 
 /** The browser is not signed in, so it opens this short-lived address instead of the owner's viewer. */
 async function sheetUrl(c: Ctx, pageId: string, n: number, screen: number) {
@@ -33,16 +29,12 @@ export async function serveSheet(c: Ctx, token: string): Promise<Response> {
 	if (!v) throw new HttpError(404, "Page or version not found.");
 	const src = await viewUrl(c, id, v.n, v.entry);
 	const nonce = b64url(randomBytes(16));
-	// A page takes light or dark from the color-scheme of the frame around it.
-	const css = SCREENS.map((s, i) => `iframe:nth-of-type(${i + 1}){width:${s.width}px;color-scheme:${s.scheme}}`).join(
-		"",
-	);
-	const frames = SCREENS.map(
-		() =>
-			`<iframe src="${src}" sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>`,
+	const frames = WIDTHS.map(
+		(width) =>
+			`<iframe src="${src}" width="${width}" height="${HEIGHT}" sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer"></iframe>`,
 	).join("");
 	return new Response(
-		`<!doctype html><meta charset="utf-8"><title>Folio</title><style nonce="${nonce}">body{margin:0;display:flex;gap:${GAP}px;background:#777}iframe{flex:none;height:${HEIGHT}px;border:0}${css}</style>${frames}<script nonce="${nonce}">addEventListener("message",e=>{if(e.data?.folio==="ready")e.source.postMessage({folio:"restore-scroll",y:${(Number(screen) - 1) * (HEIGHT - 60)}},"*")})</script>`,
+		`<!doctype html><meta charset="utf-8"><title>Folio</title><style nonce="${nonce}">:root{color-scheme:dark}body{margin:0;display:flex;gap:${GAP}px;background:#777}iframe{flex:none;border:0}</style>${frames}<script nonce="${nonce}">addEventListener("message",e=>{if(e.data?.folio==="ready")e.source.postMessage({folio:"restore-scroll",y:${(Number(screen) - 1) * (HEIGHT - 60)}},"*")})</script>`,
 		{
 			headers: {
 				"Content-Type": "text/html; charset=utf-8",
@@ -55,7 +47,7 @@ export async function serveSheet(c: Ctx, token: string): Promise<Response> {
 
 /** A JPEG of one screenful of a page, or null when the free browser allowance is used up. */
 export async function lookAt(c: Ctx, pageId: string, n: number, screen: number): Promise<Uint8Array | null> {
-	const key = `previews/${pageId}/${n}-look-${screen}.jpg`;
+	const key = `previews/${pageId}/${n}-screen-${screen}.jpg`;
 	const saved = await c.files.get(key);
 	if (saved) return saved.bytes();
 	const take = async () =>

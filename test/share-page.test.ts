@@ -79,10 +79,10 @@ it("sandboxes the page without same-origin access", () => {
 	);
 });
 
-it("follows the device's color scheme and lets the page inside follow it too", () => {
+it("is dark and passes that on to the page inside", () => {
 	const html = renderSharePage(page);
 	expect(html).toContain(":root{color-scheme:dark;");
-	expect(html).toContain("@media(prefers-color-scheme:light){:root{color-scheme:light;");
+	expect(html).not.toContain("prefers-color-scheme:light");
 	// A frame with its own color-scheme would decide what prefers-color-scheme says inside it.
 	expect(html).not.toMatch(/iframe\{[^}]*color-scheme/);
 });
